@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>정보 모니터링 대시보드</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1c2430; --muted: #667085; --line: #e3e7ee;
+    --accent: #1f6feb; --accent-soft: #e8f0fe; --new: #e5484d; --new-soft: #fdecec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f141b; --card: #171e28; --text: #e8edf4; --muted: #93a0b3; --line: #263140;
+            --accent: #6aa5ff; --accent-soft: #1b2a44; --new: #ff7a7f; --new-soft: #3a1d20; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; line-height: 1.5; }
+  header { padding: 20px 24px 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+  header h1 { font-size: 20px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .grid { display: grid; gap: 16px; padding: 16px 24px 32px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; padding: 12px 16px 24px; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; display: flex;
+           flex-direction: column; min-height: 420px; max-height: 70vh; overflow: hidden; }
+  .panel-head { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  .panel-head h2 { font-size: 16px; margin: 0 0 2px; }
+  .panel-head .meta { font-size: 12px; color: var(--muted); }
+  .chips { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px;
+          padding: 3px 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
+  .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  ul.list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  ul.list li { border-bottom: 1px solid var(--line); }
+  ul.list li:last-child { border-bottom: 0; }
+  ul.list a { display: block; padding: 11px 16px; color: inherit; text-decoration: none; }
+  ul.list a:hover, ul.list a:focus-visible { background: var(--accent-soft); outline: none; }
+  .title { font-size: 14px; font-weight: 500; word-break: keep-all; }
+  .row { font-size: 12px; color: var(--muted); margin-top: 3px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .badge-new { display: inline-block; background: var(--new-soft); color: var(--new); font-size: 11px; font-weight: 700;
+               border-radius: 4px; padding: 0 6px; margin-right: 6px; vertical-align: 1px; }
+  .state { padding: 28px 16px; color: var(--muted); font-size: 14px; text-align: center; }
+  .foot { padding: 8px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .foot a { color: var(--accent); }
+  .placeholder { align-items: center; justify-content: center; text-align: center; color: var(--muted);
+                 border-style: dashed; }
+  .placeholder b { display: block; color: var(--text); margin-bottom: 4px; }
+  .demo { background: var(--new-soft); color: var(--new); font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>정보 모니터링 대시보드</h1>
+  <span class="sub" id="today"></span>
+  <span class="demo" id="demo" hidden>샘플 데이터 미리보기</span>
+</header>
+
+<main class="grid">
+  <!-- 정보창 1: 지방 입법예고 -->
+  <section class="panel" aria-labelledby="p1-title">
+    <div class="panel-head">
+      <h2 id="p1-title">지방 입법예고 · 도시계획 / 군계획</h2>
+      <div class="meta" id="p1-meta">불러오는 중…</div>
+      <div class="chips" id="p1-chips" role="group" aria-label="키워드 필터"></div>
+    </div>
+    <ul class="list" id="p1-list"></ul>
+    <div class="foot">
+      링크는 국민참여입법센터 상세 페이지로 연결됩니다 ·
+      <a href="https://www.elis.go.kr/lgsltntc/lgsltNtcList" target="_blank" rel="noopener">ELIS 입법예고 바로가기</a>
+    </div>
+  </section>
+
+  <!-- 정보창 2~4: 나중에 채울 자리 -->
+  <section class="panel placeholder"><div><b>정보창 2</b>준비 중입니다</div></section>
+  <section class="panel placeholder"><div><b>정보창 3</b>준비 중입니다</div></section>
+  <section class="panel placeholder"><div><b>정보창 4</b>준비 중입니다</div></section>
+</main>
+
+<script>
+(function () {
+  var NEW_DAYS = 3;                       // 처음 발견한 지 며칠까지 NEW로 표시할지
+  var demo = new URLSearchParams(location.search).has("demo");
+  var dataUrl = demo ? "data/notices.sample.json" : "data/notices.json";
+  var state = { items: [], keyword: "전체" };
+
+  var $meta = document.getElementById("p1-meta");
+  var $list = document.getElementById("p1-list");
+  var $chips = document.getElementById("p1-chips");
+
+  document.getElementById("today").textContent =
+    new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
+  if (demo) document.getElementById("demo").hidden = false;
+
+  function isNew(item) {
+    if (!item.firstSeen) return false;
+    var days = (Date.now() - new Date(item.firstSeen + "T00:00:00+09:00").getTime()) / 86400000;
+    return days <= NEW_DAYS;
+  }
+
+  function message(text) {
+    $list.textContent = "";
+    var li = document.createElement("li");
+    li.className = "state";
+    li.textContent = text;
+    $list.appendChild(li);
+  }
+
+  function renderChips(keywords) {
+    $chips.textContent = "";
+    ["전체"].concat(keywords).forEach(function (k) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.textContent = k;
+      b.setAttribute("aria-pressed", String(k === state.keyword));
+      b.addEventListener("click", function () { state.keyword = k; renderChips(keywords); renderList(); });
+      $chips.appendChild(b);
+    });
+  }
+
+  function renderList() {
+    var items = state.items.filter(function (it) {
+      return state.keyword === "전체" || (it.keywords || []).indexOf(state.keyword) >= 0;
+    });
+    if (!items.length) { message("해당하는 공고가 아직 없습니다."); return; }
+    $list.textContent = "";
+    items.forEach(function (it) {
+      var li = document.createElement("li");
+      var a = document.createElement("a");
+      a.href = it.url; a.target = "_blank"; a.rel = "noopener";
+      var t = document.createElement("div"); t.className = "title";
+      if (isNew(it)) { var n = document.createElement("span"); n.className = "badge-new"; n.textContent = "NEW"; t.appendChild(n); }
+      t.appendChild(document.createTextNode(it.title));
+      var r = document.createElement("div"); r.className = "row";
+      [it.org, it.date, it.noticeNo].forEach(function (s) {
+        if (!s) return; var sp = document.createElement("span"); sp.textContent = s; r.appendChild(sp);
+      });
+      a.appendChild(t); a.appendChild(r); li.appendChild(a); $list.appendChild(li);
+    });
+  }
+
+  fetch(dataUrl, { cache: "no-cache" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) {
+      state.items = d.items || [];
+      var newCount = state.items.filter(isNew).length;
+      $meta.textContent = "마지막 확인 " + (d.updated || "-") + " · 누적 " + state.items.length + "건 · 최근 " + NEW_DAYS + "일 신규 " + newCount + "건";
+      renderChips(d.keywords || []);
+      if (!state.items.length) { message("아직 수집된 공고가 없습니다. 첫 자동 실행 후 표시됩니다."); return; }
+      renderList();
+    })
+    .catch(function () {
+      $meta.textContent = "데이터를 불러오지 못했습니다";
+      message("data/notices.json 파일을 찾을 수 없습니다. (미리보기는 주소 끝에 ?demo=1 을 붙여 보세요)");
+    });
+})();
+</script>
+</body>
+</html>
