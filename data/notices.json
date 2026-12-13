@@ -1,5 +1,59 @@
 {
- "updated": "아직 실행 전",
- "keywords": ["도시계획", "군계획"],
- "items": []
+ "updated": "2026-12-13 14:31",
+ "keywords": [
+  "도시계획",
+  "군계획"
+ ],
+ "source": "국민참여입법센터 (지방)입법예고 (자치법규정보시스템 게재 기준)",
+ "sourceUrl": "https://community.lawmaking.go.kr/gcom/sgLmPp/list",
+ "items": [
+  {
+   "id": "362715",
+   "title": "『보성군 군계획 조례』일부개정(안) 입법예고",
+   "org": "보성군",
+   "noticeNo": "제2026-1574호",
+   "date": "2026. 12. 10.",
+   "url": "https://community.lawmaking.go.kr/gcom/sgLmPp/362715",
+   "keywords": [
+    "군계획"
+   ],
+   "firstSeen": "2026-12-13"
+  },
+  {
+   "id": "362589",
+   "title": "철원군 도시계획조례 일부개정조례안 입법예고",
+   "org": "철원군",
+   "noticeNo": "제2026-1569호",
+   "date": "2026. 12. 9.",
+   "url": "https://community.lawmaking.go.kr/gcom/sgLmPp/362589",
+   "keywords": [
+    "도시계획"
+   ],
+   "firstSeen": "2026-12-13"
+  },
+  {
+   "id": "362571",
+   "title": "장수군 군계획조례 일부개정 조례(안) 재입법예고",
+   "org": "장수군",
+   "noticeNo": "제2026-1188호",
+   "date": "2026. 12. 9.",
+   "url": "https://community.lawmaking.go.kr/gcom/sgLmPp/362571",
+   "keywords": [
+    "군계획"
+   ],
+   "firstSeen": "2026-12-13"
+  },
+  {
+   "id": "362369",
+   "title": "장수군 군계획조례 일부개정 조례(안) 재입법예고",
+   "org": "장수군",
+   "noticeNo": "제2026-1172호",
+   "date": "2026. 12. 7.",
+   "url": "https://community.lawmaking.go.kr/gcom/sgLmPp/362369",
+   "keywords": [
+    "군계획"
+   ],
+   "firstSeen": "2026-12-13"
+  }
+ ]
 }
