@@ -1,0 +1,40 @@
+name: 입법예고 수집
+
+on:
+  schedule:
+    - cron: "0 22 * * *"   # 매일 한국시간 오전 7시 (UTC 22시). GitHub 사정으로 몇 분~수십 분 늦을 수 있음
+  workflow_dispatch:        # 수동 실행 버튼
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 라이브러리 설치
+        run: pip install requests beautifulsoup4
+
+      - name: 공고 수집
+        run: python scripts/fetch_notices.py
+        env:
+          KEYWORDS: "도시계획,군계획"
+          MAX_PAGES: "15"
+
+      - name: 변경된 데이터 저장
+        run: |
+          git config user.name "notice-bot"
+          git config user.email "notice-bot@users.noreply.github.com"
+          git add data/notices.json
+          if git diff --cached --quiet; then
+            echo "변경 없음"
+          else
+            git commit -m "데이터 갱신 $(TZ=Asia/Seoul date +'%Y-%m-%d %H:%M')"
+            git push
+          fi
