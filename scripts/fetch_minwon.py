@@ -296,6 +296,13 @@ def extract_detail(html, root_selector=None):
                     seen.add((k, v))
                     fields.append([k, v[:600]])
     out["fields"] = fields
+    if "sections" not in out:
+        # 표가 아닌 글 줄('성명 : 홍길동' 형태)로 적힌 화면을 위한 보완: 화면 전체에서 '항목 : 값' 줄을 모은다
+        pairs = [ln for ln in _text_with_lines(root) if PAIR_RE.match(ln) and len(ln) < 300]
+        if len(pairs) >= 3:
+            secs = parse_disclosure(pairs)
+            if secs:
+                out["sections"] = secs
     if tables:
         out["tables"] = tables
     if not fields and not tables and "sections" not in out:
