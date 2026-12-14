@@ -9,13 +9,18 @@
 import json
 import os
 import re
+import socket
+import ssl
 import sys
+import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
+import certifi
 import requests
+import urllib3
 from bs4 import BeautifulSoup
 
 SITE = "https://www.eiass.go.kr"
@@ -33,6 +38,9 @@ STOP_AFTER_OLD_PAGES = int(os.environ.get("STOP_AFTER_OLD_PAGES", "2"))   # 기�
 INCLUDE_CHOAN = os.environ.get("INCLUDE_CHOAN", "N").strip().upper() == "Y"
 BONAN_CODES = [c.strip() for c in os.environ.get("BONAN_CODES", "0,A").split(",") if c.strip()]
 PROGRESS = os.environ.get("PROGRESS", "").strip()                 # 진행현황: "" 전체 / "완료" / "진행"
+# 인증서 확인을 끄는 비상용 스위치. 기본은 N(끄지 않음). 자세한 설명은 README 참고.
+INSECURE_SSL = os.environ.get("INSECURE_SSL", "N").strip().upper() == "Y"
+BASE_BUNDLE = certifi.where()                                     # 신뢰하는 기관(루트) 인증서 모음
 DATA_DIR = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
 OUT = DATA_DIR / "eiass.json"
 
@@ -102,7 +110,8 @@ def post_page(session, page):
     }
     for i in range(3):
         try:
-            r = session.post(API_URL, data=data, headers=headers, timeout=40)
+            r = session.post(API_URL, data=data, headers=headers, timeout=40,
+                             verify=getattr(session, "ca_verify", True))
             r.raise_for_status()
             return decode(r)
         except requests.RequestException as e:
@@ -164,6 +173,117 @@ def load_previous():
     return {"items": []}
 
 
+def _read_certs(data):
+    """내려받은 인증서 파일(DER/PEM/PKCS7 어느 형식이든)에서 인증서 목록을 읽는다."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives.serialization import pkcs7
+    for loader in (x509.load_der_x509_certificate, x509.load_pem_x509_certificate):
+        try:
+            return [loader(data)]
+        except ValueError:
+            pass
+    for loader in (pkcs7.load_der_pkcs7_certificates, pkcs7.load_pem_pkcs7_certificates):
+        try:
+            return list(loader(data))
+        except ValueError:
+            pass
+    return []
+
+
+def missing_intermediates(host, port=443):
+    """서버가 보내지 않은 '중간 인증서'를, 인증서 안에 적힌 발급자 안내 주소(AIA)에서 받아 온다.
+
+    브라우저가 하는 일과 같다. 받아 온 인증서는 신뢰하는 루트 인증서까지 이어져야만 쓸 수 있으므로,
+    가짜 인증서를 끼워 넣어도 검증을 통과할 수 없다. (루트 인증서 자체는 내려받아 추가하지 않는다.)
+    """
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.x509.oid import AuthorityInformationAccessOID, ExtensionOID
+
+    # 서버의 인증서(공개 정보)만 읽어 오는 연결이다. 이 연결로는 아무 데이터도 주고받지 않는다.
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    with socket.create_connection((host, port), timeout=30) as sock:
+        with ctx.wrap_socket(sock, server_hostname=host) as tls:
+            der = tls.getpeercert(binary_form=True)
+    cert = x509.load_der_x509_certificate(der)
+
+    found = []
+    for _ in range(4):                      # 중간 인증서가 여러 단계일 수 있어 최대 4단계까지 따라간다
+        if cert.issuer == cert.subject:
+            break
+        try:
+            aia = cert.extensions.get_extension_for_oid(ExtensionOID.AUTHORITY_INFORMATION_ACCESS).value
+        except x509.ExtensionNotFound:
+            break
+        urls = [d.access_location.value for d in aia
+                if d.access_method == AuthorityInformationAccessOID.CA_ISSUERS]
+        if not urls:
+            break
+        data = requests.get(urls[0], timeout=30).content
+        certs = _read_certs(data)
+        issuer = next((c for c in certs if c.subject == cert.issuer), None)
+        if issuer is None or issuer.subject == issuer.issuer:
+            break                           # 루트(스스로 서명한 인증서)에 도달: 추가하지 않는다
+        found.append(issuer.public_bytes(serialization.Encoding.PEM))
+        cert = issuer
+    return found
+
+
+def make_bundle(pems):
+    """신뢰하는 루트 인증서 모음 + 보완한 중간 인증서를 한 파일로 묶는다."""
+    f = tempfile.NamedTemporaryFile(delete=False, suffix=".pem")
+    f.write(Path(BASE_BUNDLE).read_bytes() + b"\n" + b"\n".join(pems))
+    f.close()
+    return f.name
+
+
+def prepare_session():
+    """접속 준비. 인증서 오류가 나면 빠진 중간 인증서를 보완해 다시 시도한다."""
+    session = requests.Session()
+    session.headers.update({"User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9"})
+    parsed = urlparse(SITE)
+    host, port = parsed.hostname, parsed.port or 443
+    # 인증서 설정은 세션이 아니라 요청마다 직접 넘긴다. (환경변수가 세션 설정을 덮어쓰는 것을 막기 위함)
+    session.ca_verify = True
+    try:   # 사이트 화면을 먼저 열어 접속 정보(쿠키)를 받아 둔다.
+        session.get(PAGE_URL, timeout=40, verify=session.ca_verify)
+        return session
+    except requests.exceptions.SSLError as e:
+        print(f"인증서 확인에 실패했습니다. 빠진 중간 인증서 보완을 시도합니다: {e}", file=sys.stderr)
+    except requests.RequestException as e:
+        print(f"사이트 첫 화면을 열지 못했습니다(계속 진행): {e}", file=sys.stderr)
+        return session
+
+    try:
+        pems = missing_intermediates(host, port)
+    except Exception as e:                  # 네트워크 오류, 인증서 형식 문제 등
+        print(f"중간 인증서를 받아오지 못했습니다: {e}", file=sys.stderr)
+        pems = []
+    if pems:
+        session.ca_verify = make_bundle(pems)
+        try:
+            session.get(PAGE_URL, timeout=40, verify=session.ca_verify)
+            print(f"중간 인증서 {len(pems)}개를 보완해 접속했습니다.")
+            return session
+        except requests.exceptions.SSLError as e:
+            print(f"보완 후에도 인증서 확인에 실패했습니다: {e}", file=sys.stderr)
+        except requests.RequestException as e:
+            print(f"보완 후 접속 오류(계속 진행): {e}", file=sys.stderr)
+            return session
+    else:
+        print("보완할 중간 인증서를 찾지 못했습니다.", file=sys.stderr)
+
+    if INSECURE_SSL:
+        print("경고: INSECURE_SSL=Y 이므로 인증서 확인 없이 접속합니다. (공개 목록 읽기 전용)", file=sys.stderr)
+        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+        session.ca_verify = False
+        return session
+    fail("인증서 확인에 실패했습니다. 오류 메시지 전체를 알려주세요. "
+         "급한 경우 update.yml 의 INSECURE_SSL 을 \"Y\"로 바꾸면 인증서 확인 없이 읽을 수 있습니다 (README 참고).")
+
+
 def main():
     now = datetime.now(KST)
     today = now.strftime("%Y-%m-%d")
@@ -172,12 +292,7 @@ def main():
     prev_items = {it["id"]: it for it in load_previous().get("items", [])}
     first_run = not prev_items
 
-    session = requests.Session()
-    session.headers.update({"User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9"})
-    try:   # 사이트 화면을 먼저 열어 접속 정보(쿠키)를 받아 둔다. 실패해도 계속 시도.
-        session.get(PAGE_URL, timeout=40)
-    except requests.RequestException as e:
-        print(f"사이트 첫 화면을 열지 못했습니다(계속 진행): {e}", file=sys.stderr)
+    session = prepare_session()
 
     collected = {}
     site_total = None
