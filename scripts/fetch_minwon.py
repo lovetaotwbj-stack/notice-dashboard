@@ -141,7 +141,7 @@ def request(sess, method, url, **kw):
     last = None
     for i in range(4):
         try:
-            r = sess.request(method, url, timeout=40, verify=getattr(sess, "ca_verify", True), **kw)
+            r = sess.request(method, url, timeout=(10, 40), verify=getattr(sess, "ca_verify", True), **kw)
             r.raise_for_status()
             return r
         except requests.exceptions.SSLError as e:
@@ -173,7 +173,7 @@ def open_session(url):
     last, cert_problem = None, False
     for i in range(4):               # 일시적인 접속 지연에 대비해 첫 화면은 여러 번 시도한다
         try:
-            sess.get(url, timeout=40, verify=True)           # 첫 화면을 열어 쿠키를 받아 둔다
+            sess.get(url, timeout=(10, 40), verify=True)           # 첫 화면을 열어 쿠키를 받아 둔다
             return sess
         except requests.exceptions.SSLError as e:
             if is_cert_error(e):
@@ -205,7 +205,7 @@ def open_session(url):
     if pems:
         sess.ca_verify = ei.make_bundle(pems)
         try:
-            sess.get(url, timeout=40, verify=sess.ca_verify)
+            sess.get(url, timeout=(10, 40), verify=sess.ca_verify)
             print(f"    중간 인증서 {len(pems)}개를 보완해 접속했습니다.")
             return sess
         except requests.exceptions.SSLError as e:
