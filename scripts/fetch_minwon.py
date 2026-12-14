@@ -31,7 +31,7 @@ MAX_PAGES = int(os.environ.get("MAX_PAGES", "40"))              # 지자체별 �
 PAGE_SIZE = int(os.environ.get("PAGE_SIZE", "10"))              # citynet 쪽당 건수 (사이트 기본 10)
 SLEEP = float(os.environ.get("SLEEP", "0.6"))                   # 요청 사이 대기(초)
 STOP_AFTER_OLD_PAGES = int(os.environ.get("STOP_AFTER_OLD_PAGES", "2"))
-MAX_DETAIL_PER_PROVINCE = int(os.environ.get("MAX_DETAIL_PER_PROVINCE", "150"))  # 하루에 상세를 새로 읽을 최대 건수
+MAX_DETAIL_PER_PROVINCE = int(os.environ.get("MAX_DETAIL_PER_PROVINCE", "300"))  # 하루에 상세를 새로 읽을 최대 건수
 GN_WINDOW_DAYS = int(os.environ.get("GN_WINDOW_DAYS", "7"))     # 경남 한 번에 검색할 일수(사이트 제한: 7일 이내)
 ONLY = [c.strip() for c in os.environ.get("ONLY", "").split(",") if c.strip()]   # 시험용: 특정 지자체만
 INSECURE_SSL = os.environ.get("INSECURE_SSL", "N").strip().upper() == "Y"
@@ -122,13 +122,21 @@ def open_session(url):
     sess.headers.update({"User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9"})
     sess.ca_verify = True
     p = urlparse(url)
-    try:
-        sess.get(url, timeout=40, verify=True)           # 첫 화면을 열어 쿠키를 받아 둔다
-        return sess
-    except requests.exceptions.SSLError as e:
-        print(f"    인증서 확인 실패. 중간 인증서 보완을 시도합니다: {e}", file=sys.stderr)
-    except requests.RequestException as e:
-        raise SiteError(f"사이트에 접속하지 못했습니다: {e}")
+    last = None
+    for i in range(3):               # 일시적인 접속 지연에 대비해 첫 화면은 3번까지 시도한다
+        try:
+            sess.get(url, timeout=40, verify=True)           # 첫 화면을 열어 쿠키를 받아 둔다
+            return sess
+        except requests.exceptions.SSLError as e:
+            print(f"    인증서 확인 실패. 중간 인증서 보완을 시도합니다: {e}", file=sys.stderr)
+            last = None
+            break
+        except requests.RequestException as e:
+            last = e
+            print(f"    첫 화면 접속 실패({i + 1}/3): {e}", file=sys.stderr)
+            time.sleep(3 * (i + 1))
+    if last is not None:
+        raise SiteError(f"사이트에 접속하지 못했습니다: {last}")
 
     pems = []
     try:
@@ -158,12 +166,54 @@ def _cell_texts(cells):
     return [clean(c.get_text(" ")) for c in cells]
 
 
-def extract_detail(html, root_selector=None):
-    """상세 화면에서 '항목: 값' 쌍과 표를 사이트 구조에 상관없이 읽어 낸다.
+DETAIL_VERSION = 2                      # 상세 저장 형식 번호. 올리면 기존 상세도 한 번 다시 읽는다
+HEADING_RE = re.compile(r"^[^:：]{1,12}(내용|결과|내역|사항|정보)$")
+PAIR_RE = re.compile(r"^(.{1,40}?)\s*[:：]\s*(.*)$")
 
-    화면 구조를 미리 알 수 없어, 안쪽 표(다른 표를 품지 않은 표)를 훑어
-    - '제목칸 + 내용칸' 형태는 항목/값으로,
-    - 첫 줄이 제목인 표는 표 그대로 저장한다.
+
+def _text_with_lines(cell):
+    """칸 안의 글을 줄바꿈을 살려 읽는다. (<br>, 문단 단위로 줄을 나눔)"""
+    for br in cell.find_all("br"):
+        br.replace_with("\n")
+    for blk in cell.find_all(["p", "div", "li", "tr"]):
+        blk.append("\n")
+    txt = cell.get_text("")
+    return [clean(x) for x in txt.split("\n") if clean(x)]
+
+
+def parse_disclosure(lines):
+    """'공개 내역' 칸의 줄들을 [{title, lines:[[항목, 값], ...]}] 로 나눈다.
+
+    예) '신청내용' 제목 아래 '민원접수번호 : 2026-...' 같은 줄들이 이어지는 형태.
+    """
+    sections, cur = [], None
+    for ln in lines:
+        m = PAIR_RE.match(ln)
+        if m and not HEADING_RE.match(ln):
+            if cur is None:
+                cur = {"title": "", "lines": []}
+                sections.append(cur)
+            cur["lines"].append([m.group(1), m.group(2)])
+        elif HEADING_RE.match(ln) or cur is None:
+            cur = {"title": ln if HEADING_RE.match(ln) else "", "lines": []}
+            sections.append(cur)
+            if not HEADING_RE.match(ln):
+                cur["lines"].append(["", ln])
+        else:                                   # 이어지는 줄: 앞 항목의 값에 붙인다
+            if cur["lines"]:
+                last = cur["lines"][-1]
+                last[1] = (last[1] + "\n" + ln).strip()
+            else:
+                cur["lines"].append(["", ln])
+    return [sec for sec in sections if sec["lines"] or sec["title"]]
+
+
+def extract_detail(html, root_selector=None):
+    """상세 화면에서 처리단계, 민원정보, '공개 내역'(신청내용 등)을 읽어 낸다.
+
+    - 처리상태 칸: 단계 이름 목록 (예: 신청내용, 처리중, 결과처리)
+    - 공개 내역 칸: 제목별로 '항목 : 값' 줄을 나누어 저장 (sections)
+    - 그 밖의 표: 항목/값 쌍(fields) 또는 표(tables)
     아무것도 못 읽으면 화면의 글자만 짧게 저장한다.
     """
     soup = BeautifulSoup(html, "html.parser")
@@ -173,12 +223,33 @@ def extract_detail(html, root_selector=None):
         t.decompose()
     root = (soup.select_one(root_selector) if root_selector else None) or soup.body or soup
 
+    out = {"v": DETAIL_VERSION}
+    special = []                     # 따로 읽은 칸: 아래 일반 표 읽기에서는 건너뛴다
+    for c in root.find_all(["td", "th"]):
+        key = re.sub(r"\s", "", c.get_text())
+        if key not in ("처리상태", "공개내역") or c.find(["td", "th"]):
+            continue
+        val = c.find_next_sibling(["td", "th"])
+        if val is None:
+            continue
+        special.append(val)
+        if key == "처리상태":
+            toks = clean(val.get_text(" ")).split(" ")
+            if 2 <= len(toks) <= 8 and all(len(x) <= 10 for x in toks):
+                out["steps"] = toks
+        elif "sections" not in out:
+            secs = parse_disclosure(_text_with_lines(val))
+            if secs:
+                out["sections"] = secs
+
     fields, tables, seen = [], [], set()
     for tb in root.find_all("table"):
         if tb.find("table"):
             continue
         if tb.select_one('a[href^="javascript:read("]') or tb.select_one("table.A-13"):
             continue                 # 목록 표는 제외
+        if any(sp is p for sp in special for p in tb.parents) or any(sp is tb for sp in special):
+            continue
         rows = []
         for tr in tb.find_all("tr"):
             cells = tr.find_all(["th", "td"], recursive=False)
@@ -191,8 +262,16 @@ def extract_detail(html, root_selector=None):
             cls = " ".join(c.get("class", []))
             return c.name == "th" or "tit" in cls or "label" in cls
 
-        header_row = all(c.name == "th" for c in rows[0]) and len(rows[0]) >= 3 and len(rows) > 1
-        if header_row or max(len(r) for r in rows) >= 4 and not any(is_label(c) for r in rows[1:] for c in r):
+        has_label = any(is_label(c) for r in rows for c in r)
+        positional = (not has_label and all(len(r) % 2 == 0 for r in rows)
+                      and all(len(clean(r[0].get_text())) <= 12 for r in rows))
+        if not has_label and not positional:
+            head = _cell_texts(rows[0])
+            body = [_cell_texts(r) for r in rows[1:31] if any(clean(c.get_text()) for c in r)]
+            if body and len(tables) < 4:
+                tables.append({"head": head, "rows": body})
+            continue
+        if has_label and all(c.name == "th" for c in rows[0]) and len(rows[0]) >= 3 and len(rows) > 1:
             head = _cell_texts(rows[0])
             body = [_cell_texts(r) for r in rows[1:31] if any(clean(c.get_text()) for c in r)]
             if body and len(tables) < 4:
@@ -202,7 +281,9 @@ def extract_detail(html, root_selector=None):
             i = 0
             while i < len(cells):
                 c = cells[i]
-                if is_label(c) and i + 1 < len(cells) and not is_label(cells[i + 1]):
+                if positional or (is_label(c) and i + 1 < len(cells) and not is_label(cells[i + 1])):
+                    if i + 1 >= len(cells):
+                        break
                     k, v = clean(c.get_text(" ")), clean(cells[i + 1].get_text(" "))
                     i += 2
                 elif len(cells) == 2 and i == 0:
@@ -211,13 +292,13 @@ def extract_detail(html, root_selector=None):
                 else:
                     i += 1
                     continue
-                if k and v and (k, v) not in seen and len(k) <= 40 and len(fields) < 60:
+                if k and (k, v) not in seen and len(k) <= 40 and len(fields) < 60:
                     seen.add((k, v))
                     fields.append([k, v[:600]])
-    out = {"fields": fields}
+    out["fields"] = fields
     if tables:
         out["tables"] = tables
-    if not fields and not tables:
+    if not fields and not tables and "sections" not in out:
         out["text"] = clean(root.get_text(" "))[:1500]
     return out
 
@@ -395,6 +476,8 @@ def process_province(prov, prev, now, cutoff):
         else:
             r["firstSeen"] = min(today, r["receipt"]) if (first_run and r["receipt"]) else today
         changed = (not old) or (old.get("stage"), old.get("status")) != (r["stage"], r["status"])
+        if old and (old.get("detail") or {}).get("v") != DETAIL_VERSION:
+            changed = True                    # 예전 형식으로 저장된 상세는 한 번 다시 읽는다
         if old and old.get("detail") and not changed:
             r["detail"] = old["detail"]
         elif detail_calls < MAX_DETAIL_PER_PROVINCE:
