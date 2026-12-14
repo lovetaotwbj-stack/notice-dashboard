@@ -54,6 +54,16 @@ jobs:
           INSECURE_SSL: "N"        # 비상용. 인증서 오류가 계속될 때만 "Y"로 (README 참고)
 
       # ---- 정보창 3: 광역 지자체 민원처리 현황 ('전기사업허가') ----
+      # 접속 진단: 지자체별 접속 상태를 로그에 남깁니다. (원인 파악용, 실패해도 무시)
+      - name: 접속 진단 (지자체)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          for u in https://minwon.gwd.go.kr https://sido.gg.go.kr https://mwhj.chungbuk.go.kr https://minwon.chungnam.go.kr http://minwon.jeonbuk.go.kr https://sido.jeonnam.go.kr https://sido.gb.go.kr https://www.gyeongnam.go.kr; do
+            echo "== $u"
+            curl -sS -m 30 --connect-timeout 15 -o /dev/null -w "상태코드 %{http_code}, 연결까지 %{time_connect}초, 전체 %{time_total}초\n" "$u/" || true
+          done
+
       # 지자체 한 곳이 실패해도 나머지는 갱신됩니다. 8곳 모두 실패할 때만 빨간색으로 끝납니다.
       - name: 민원처리 현황 수집
         if: ${{ !cancelled() }}
