@@ -53,6 +53,16 @@ jobs:
           BONAN_CODES: "0,A"       # 진행구분 코드: 평가서=0, 재협의=A, 변경협의=B
           INSECURE_SSL: "N"        # 비상용. 인증서 오류가 계속될 때만 "Y"로 (README 참고)
 
+      # ---- 정보창 3: 광역 지자체 민원처리 현황 ('전기사업허가') ----
+      # 지자체 한 곳이 실패해도 나머지는 갱신됩니다. 8곳 모두 실패할 때만 빨간색으로 끝납니다.
+      - name: 민원처리 현황 수집
+        if: ${{ !cancelled() }}
+        run: python scripts/fetch_minwon.py
+        env:
+          KEYWORD: "전기사업허가"
+          LOOKBACK_DAYS: "30"      # 접수일 기준 최근 며칠 민원까지 담을지
+          INSECURE_SSL: "N"        # 비상용. 특정 지자체의 인증서 오류가 계속될 때만 "Y"로 (README 참고)
+
       - name: 변경된 데이터 저장
         if: ${{ !cancelled() }}
         run: |
