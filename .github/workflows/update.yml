@@ -1,7 +1,8 @@
 name: 정보 수집
 
 # 임시 버전: 정보창 1·2·3을 모두 GitHub 서버에서 수집합니다. (하루 4번)
-# 해외 접속을 막는 사이트(정보창 2, 정보창 3의 경남 외 7곳)는 실패할 수 있습니다.
+# 정보창 2와 정보창 3의 일부 지자체는 GitHub 서버 주소에 따라 접속이 막힐 수 있습니다.
+# 그래서 실패한 곳이 있으면 30분 뒤 새 실행으로 자동 재시도합니다. (최대 3번, 직접 실행한 경우는 재시도 안 함)
 # 집 PC 러너를 설치하면 정보창 2·3은 update-korea.yml 로 옮깁니다.
 
 on:
@@ -10,9 +11,15 @@ on:
     - cron: "0 22 * * *"      # 오전 7시
     - cron: "0 2,5,9 * * *"   # 오전 11시, 오후 2시, 오후 6시
   workflow_dispatch:          # 수동 실행 버튼
+    inputs:
+      attempt:
+        description: "자동 재시도가 사용하는 칸입니다. 직접 실행할 때는 비워 두세요"
+        required: false
+        default: ""
 
 permissions:
   contents: write
+  actions: write              # 자동 재시도 예약에 필요
 
 concurrency:
   group: collect
@@ -42,6 +49,7 @@ jobs:
       # ---- 정보창 2: 소규모환경영향평가 ----
       # 접속이 막히면 실패하지만, 하루 4번 실패 알림 메일이 오지 않도록 실패해도 넘어갑니다.
       - name: 소규모환경영향평가 수집
+        id: eiass
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: python scripts/fetch_eiass.py
@@ -77,3 +85,16 @@ jobs:
               sleep $((i * 3))
             done
           fi
+
+      # 실패한 곳이 있으면 30분 뒤 다시 실행되도록 예약합니다. (데이터 저장 뒤에 실행)
+      - name: 실패한 곳 자동 재시도 예약
+        if: ${{ !cancelled() }}
+        run: python scripts/schedule_retry.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          ATTEMPT: ${{ inputs.attempt }}
+          EIASS_FAILED: ${{ steps.eiass.outcome == 'failure' }}
+          MAX_RETRIES: "3"          # 한 예약 시각당 최대 재시도 횟수
+          RETRY_WAIT_MIN: "30"      # 재시도 간격(분)
