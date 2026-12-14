@@ -167,7 +167,7 @@
     <div class="scroll" id="p3-list-view">
       <div class="warn" id="p3-warn" hidden></div>
       <table class="tbl" id="p3-table" hidden>
-        <thead><tr><th scope="col">접수일</th><th scope="col">민원사무명</th><th scope="col">처리기한</th><th scope="col">처리단계</th><th scope="col">처리상태</th></tr></thead>
+        <thead><tr><th scope="col">접수일</th><th scope="col">신청자</th><th scope="col">처리기한</th><th scope="col">처리단계</th><th scope="col">처리상태</th></tr></thead>
         <tbody id="p3-body"></tbody>
       </table>
       <div class="state" id="p3-state">위에서 지자체를 선택해 주세요.</div>
@@ -363,6 +363,19 @@
     function showState(text) { $state.textContent = text; $state.hidden = false; $table.hidden = true; }
 
     /* ---- 목록 ---- */
+    // 신청자 성명: 상세 '공개 내역'의 성명(대표자) → 민원명 순서로 찾고, 상세가 없으면 민원사무명을 대신 보여준다
+    function applicant(it) {
+      var secs = (it.detail && it.detail.sections) || [], found = {};
+      secs.forEach(function (sec) {
+        (sec.lines || []).forEach(function (l) {
+          var k = (l[0] || "").replace(/\s/g, "");
+          if (!l[1]) return;
+          if (/^성명/.test(k) && !found.name) found.name = l[1];
+          else if (k === "민원명" && !found.minwon) found.minwon = l[1];
+        });
+      });
+      return found.name || found.minwon || "";
+    }
     function renderList(prov) {
       $warn.hidden = true; $body.textContent = "";
       if (!prov) { $foot.textContent = "지자체를 선택하면 해당 지자체의 최근 30일 민원처리 내역이 표시됩니다."; showState("위에서 지자체를 선택해 주세요."); return; }
@@ -388,8 +401,10 @@
         var link = el("a", "", "");
         link.href = "#"; link.setAttribute("role", "button");
         if (isNew(it)) link.appendChild(badgeNew());
-        link.appendChild(document.createTextNode(it.title));
-        t.appendChild(link); t.appendChild(el("div", "sub", "접수번호 " + it.no));
+        var who = applicant(it);
+        link.appendChild(document.createTextNode(who || it.title));
+        t.appendChild(link);
+        t.appendChild(el("div", "sub", (who ? it.title + " · " : "") + "접수번호 " + it.no));
         var st = cell("", "", ""); if (it.status) {
           var pill = el("span", "pill" + (it.status.indexOf("처리중") >= 0 ? " go" : ""), it.status); st.appendChild(pill);
         }
