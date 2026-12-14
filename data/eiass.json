@@ -1,11 +1,21 @@
 {
- "updated": "2026-12-14 16:08",
+ "updated": "2026-12-14 19:55",
  "query": "태양광",
  "lookbackDays": 30,
- "siteTotal": 10362,
+ "siteTotal": 10363,
  "source": "환경영향평가정보지원시스템 소규모환경영향평가 사업조회",
  "sourceUrl": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
  "items": [
+  {
+   "id": "ND20260327_106648",
+   "perCd": "ND20260327",
+   "seq": "106648",
+   "title": "창녕군 도천면 어만리 산57번지 일원 태양광발전시설 조성사업",
+   "receipt": "2026-12-14",
+   "done": "",
+   "status": "본협의(진행)",
+   "firstSeen": "2026-12-14"
+  },
   {
    "id": "ND20260324_106578",
    "perCd": "ND20260324",
