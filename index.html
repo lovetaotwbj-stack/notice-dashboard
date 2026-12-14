@@ -367,17 +367,17 @@
     // 성명(대표자) → 민원명 순으로 이름을 쓰고, 상세가 없으면 민원사무명을 대신 보여준다.
     function applicant(it) {
       var d = it.detail || {}, found = {};
-      var lists = (d.sections || []).map(function (sec) { return sec.lines || []; });
-      if (d.fields) lists.push(d.fields);
-      lists.forEach(function (lines) {
-        lines.forEach(function (l) {
+      function scan(lines, allowMinwon) {
+        (lines || []).forEach(function (l) {
           var k = (l[0] || "").replace(/\s/g, "");
           if (!l[1]) return;
           if (/^성명/.test(k) && !found.name) found.name = l[1];
           else if (/^사업자/.test(k) && !found.biz) found.biz = l[1];
-          else if (k === "민원명" && !found.minwon) found.minwon = l[1];
+          else if (allowMinwon && k === "민원명" && !found.minwon) found.minwon = l[1];
         });
-      });
+      }
+      (d.sections || []).forEach(function (sec) { scan(sec.lines, true); });
+      scan(d.fields, false);          // '민원정보'의 민원명은 민원사무명이라 이름으로 쓰지 않는다
       var who = found.name || found.minwon || "";
       return [who, found.biz && found.biz !== who ? found.biz : ""].filter(Boolean).join(" ");
     }
