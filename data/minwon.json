@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-14 20:35",
+ "updated": "2026-12-14 21:16",
  "keyword": "전기사업허가",
  "lookbackDays": 30,
  "provinces": [
@@ -6212,7 +6212,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-14 20:35",
+   "lastOk": "2026-12-14 21:16",
    "error": ""
   },
   {
@@ -7324,7 +7324,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-14 20:35",
+   "lastOk": "2026-12-14 21:16",
    "error": ""
   },
   {
@@ -12592,7 +12592,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-14 20:35",
+   "lastOk": "2026-12-14 21:16",
    "error": ""
   },
   {
@@ -13599,9 +13599,9 @@
      "receipt": "2026-12-11",
      "title": "전기사업허가-시설용량 1천킬로와트 이상 ~ 3천킬로와트 이하-시도민원",
      "deadline": "2027-03-11",
-     "step": "신청내용",
-     "stage": "1/3",
-     "status": "처리중",
+     "step": "결과처리",
+     "stage": "3/3",
+     "status": "취하",
      "firstSeen": "2026-12-11",
      "detail": {
       "v": 3,
@@ -13621,14 +13621,6 @@
           "2026-6440000-0009506"
          ],
          [
-          "접수일시",
-          "2026년12월11일"
-         ],
-         [
-          "민원명",
-          "남민수"
-         ],
-         [
           "민원유형",
           "허가"
          ],
@@ -13642,7 +13634,7 @@
          ],
          [
           "사업자(법인)명",
-          "브라더스팩토리(주)당진지사 태양광"
+          "브라더스팩토리㈜"
          ],
          [
           "우편번호",
@@ -13653,12 +13645,32 @@
           "2027년03월11일"
          ],
          [
-          "처리부서",
-          "충청남도 기후환경산림국 에너지과"
+          "접수안내사항",
+          "브라더스팩토리(주)당진지사 태양광\n결과처리"
          ],
          [
-          "접수안내사항",
-          "브라더스팩토리(주)당진지사 태양광"
+          "민원접수번호",
+          "2026-6440000-0009506"
+         ],
+         [
+          "처리결정내용",
+          "07"
+         ],
+         [
+          "완결일자",
+          "2026년12월14일"
+         ],
+         [
+          "처리담당자",
+          "충청남도 기후환경산림국 에너지과 김남석"
+         ],
+         [
+          "최종처리내역",
+          "취하원 수리"
+         ],
+         [
+          "최종처리근거",
+          "에너지과-11943 (2026.12.14. 시행)"
          ]
         ]
        }
@@ -13674,7 +13686,7 @@
        ],
        [
         "처리담당자",
-        ""
+        "김남석"
        ],
        [
         "처리부서",
@@ -20588,7 +20600,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-14 20:35",
+   "lastOk": "2026-12-14 21:16",
    "error": ""
   },
   {
@@ -21620,7 +21632,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-14 20:35",
+   "lastOk": "2026-12-14 21:16",
    "error": ""
   },
   {
@@ -27440,7 +27452,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-14 20:35",
+   "lastOk": "2026-12-14 21:16",
    "error": ""
   },
   {
@@ -30120,7 +30132,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-14 20:35",
+   "lastOk": "2026-12-14 21:16",
    "error": ""
   },
   {
@@ -30130,7 +30142,7 @@
    "action": "https://www.gyeongnam.go.kr/index.gyeong",
    "page": "https://www.gyeongnam.go.kr/index.gyeong?menuCd=DOM_000000136002002000",
    "status": "fail",
-   "error": "사이트에 접속하지 못했습니다: HTTPSConnectionPool(host='www.gyeongnam.go.kr', port=443): Max retries exceeded with url: /index.gyeong (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.gyeongnam.go.kr', port=443) at 0x73511ae2cda0>, 'Connection to www.gyeongnam.go.kr timed out. (connect timeout=10)'))",
+   "error": "사이트에 접속하지 못했습니다: HTTPSConnectionPool(host='www.gyeongnam.go.kr', port=443): Max retries exceeded with url: /index.gyeong (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.gyeongnam.go.kr', port=443) at 0x7b309fb3da30>, 'Connection to www.gyeongnam.go.kr timed out. (connect timeout=10)'))",
    "items": [
     {
      "id": "202664800000013432",
