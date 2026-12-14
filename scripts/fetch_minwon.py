@@ -12,6 +12,7 @@ import json
 import math
 import os
 import re
+import ssl
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -21,6 +22,7 @@ from urllib.parse import urlencode, urljoin, urlparse
 import requests
 import urllib3
 from bs4 import BeautifulSoup
+from requests.adapters import HTTPAdapter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fetch_eiass as ei  # 인증서 보완 함수(빠진 중간 인증서 가져오기)를 같이 씁니다
@@ -99,19 +101,65 @@ def to_iso(text):
     return ""
 
 
+class Tls12Adapter(HTTPAdapter):
+    """오래된 보안장비가 최신 접속 방식(TLS 1.3)을 거부하고 연결을 끊는 사이트를 위한 보조 접속 방식.
+
+    TLS 1.2 까지만 제안하고 옛 서버 설정도 허용한다. 인증서 검증은 그대로 한다.
+    """
+
+    def init_poolmanager(self, *args, **kwargs):
+        ctx = ssl.create_default_context()
+        ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+        ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
+        try:
+            ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
+        except ssl.SSLError:
+            pass
+        kwargs["ssl_context"] = ctx
+        super().init_poolmanager(*args, **kwargs)
+
+
+def use_tls12(sess):
+    if not getattr(sess, "tls12", False):
+        sess.mount("https://", Tls12Adapter())
+        sess.tls12 = True
+        print("    TLS 1.2 보조 접속 방식으로 바꿔 다시 시도합니다.", file=sys.stderr)
+
+
+def is_reset(e):
+    """연결이 중간에 끊긴 경우(시간 초과는 제외). 이때도 보조 접속 방식을 써 본다."""
+    return isinstance(e, requests.exceptions.ConnectionError) and not isinstance(e, requests.exceptions.Timeout)
+
+
+def is_cert_error(e):
+    return "CERTIFICATE_VERIFY_FAILED" in str(e)
+
+
 def request(sess, method, url, **kw):
-    """요청 한 건. 일시 오류는 3번까지 다시 시도하고, 인증서 오류는 그대로 올려보낸다."""
+    """요청 한 건. 일시 오류는 4번까지 다시 시도한다. (연결이 끊기면 보조 접속 방식도 써 본다)
+    인증서 검증 오류는 그대로 올려보낸다."""
     last = None
-    for i in range(3):
+    for i in range(4):
         try:
             r = sess.request(method, url, timeout=40, verify=getattr(sess, "ca_verify", True), **kw)
             r.raise_for_status()
             return r
-        except requests.exceptions.SSLError:
-            raise
+        except requests.exceptions.SSLError as e:
+            if is_cert_error(e):
+                raise
+            last = e
+            print(f"    보안 연결 실패({i + 1}/4): {e}", file=sys.stderr)
+            sess.close()
+            if i >= 1:
+                use_tls12(sess)
+            time.sleep(2 * (i + 1))
         except requests.RequestException as e:
             last = e
-            print(f"    요청 실패({i + 1}/3): {e}", file=sys.stderr)
+            print(f"    요청 실패({i + 1}/4): {e}", file=sys.stderr)
+            if is_reset(e):
+                sess.close()
+                if i >= 1:
+                    use_tls12(sess)
             time.sleep(2 * (i + 1))
     raise SiteError(f"접속하지 못했습니다: {last}")
 
@@ -119,23 +167,34 @@ def request(sess, method, url, **kw):
 def open_session(url):
     """접속 준비. 인증서 오류가 나면 빠진 중간 인증서를 보완해 다시 시도한다. (정보창 2와 같은 방식)"""
     sess = requests.Session()
-    sess.headers.update({"User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9"})
+    sess.headers.update({"User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9", "Connection": "close"})
     sess.ca_verify = True
     p = urlparse(url)
-    last = None
-    for i in range(3):               # 일시적인 접속 지연에 대비해 첫 화면은 3번까지 시도한다
+    last, cert_problem = None, False
+    for i in range(4):               # 일시적인 접속 지연에 대비해 첫 화면은 여러 번 시도한다
         try:
             sess.get(url, timeout=40, verify=True)           # 첫 화면을 열어 쿠키를 받아 둔다
             return sess
         except requests.exceptions.SSLError as e:
-            print(f"    인증서 확인 실패. 중간 인증서 보완을 시도합니다: {e}", file=sys.stderr)
-            last = None
-            break
+            if is_cert_error(e):
+                print(f"    인증서 확인 실패. 중간 인증서 보완을 시도합니다: {e}", file=sys.stderr)
+                cert_problem, last = True, None
+                break
+            last = e
+            print(f"    보안 연결 실패({i + 1}/4): {e}", file=sys.stderr)
+            sess.close()
+            if i >= 1:
+                use_tls12(sess)
+            time.sleep(3 * (i + 1))
         except requests.RequestException as e:
             last = e
-            print(f"    첫 화면 접속 실패({i + 1}/3): {e}", file=sys.stderr)
+            print(f"    첫 화면 접속 실패({i + 1}/4): {e}", file=sys.stderr)
+            if is_reset(e):
+                sess.close()
+                if i >= 1:
+                    use_tls12(sess)
             time.sleep(3 * (i + 1))
-    if last is not None:
+    if not cert_problem:
         raise SiteError(f"사이트에 접속하지 못했습니다: {last}")
 
     pems = []
@@ -166,7 +225,7 @@ def _cell_texts(cells):
     return [clean(c.get_text(" ")) for c in cells]
 
 
-DETAIL_VERSION = 2                      # 상세 저장 형식 번호. 올리면 기존 상세도 한 번 다시 읽는다
+DETAIL_VERSION = 3                      # 상세 저장 형식 번호. 올리면 기존 상세도 한 번 다시 읽는다
 HEADING_RE = re.compile(r"^[^:：]{1,12}(내용|결과|내역|사항|정보)$")
 PAIR_RE = re.compile(r"^(.{1,40}?)\s*[:：]\s*(.*)$")
 
@@ -432,8 +491,34 @@ def collect_gyeongnam(sess, prov, today_d, cutoff):
     return found
 
 
+def extract_gn_detail(html):
+    """경남 상세 화면: 제목, 처리담당자/부서/기한 목록, 공개 내역 글(신청내용 ...)을 읽는다."""
+    soup = BeautifulSoup(html, "html.parser")
+    view = soup.select_one(".basicView")
+    if view is None:
+        return extract_detail(html, root_selector="#subCnt")
+    out = {"v": DETAIL_VERSION, "steps": ["신청내용", "처리중", "결과처리"]}
+    fields = []
+    title = view.select_one("h4")
+    if title and clean(title.get_text()):
+        fields.append(["민원사무명", clean(title.get_text(" "))])
+    for li in view.select(".conField li"):
+        sp, pp = li.find("span"), li.find("p")
+        if sp and pp and clean(sp.get_text()) not in ("처리상태",):
+            fields.append([clean(sp.get_text(" ")), clean(pp.get_text(" "))])
+    out["fields"] = fields
+    body = view.select_one(".conText")
+    if body is not None:
+        secs = parse_disclosure(_text_with_lines(body))
+        if secs:
+            out["sections"] = secs
+    if not fields and "sections" not in out:
+        out["text"] = clean(view.get_text(" "))[:1500]
+    return out
+
+
 def gn_detail(sess, prov, item):
-    return extract_detail(decode(request(sess, "GET", item["url"])), root_selector="#subCnt")
+    return extract_gn_detail(decode(request(sess, "GET", item["url"])))
 
 
 # ---------------------------------------------------------------- 지자체 한 곳 수집
