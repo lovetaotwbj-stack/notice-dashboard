@@ -1,4 +1,4 @@
-name: 입법예고 수집
+name: 정보 수집
 
 on:
   schedule:
@@ -22,13 +22,26 @@ jobs:
       - name: 라이브러리 설치
         run: pip install requests beautifulsoup4
 
-      - name: 공고 수집
+      # ---- 정보창 1: 지방 입법예고 ----
+      - name: 입법예고 수집
         run: python scripts/fetch_notices.py
         env:
           KEYWORDS: "도시계획,군계획"
           LOOKBACK_DAYS: "30"      # 오늘 기준 최근 며칠 공고까지 확인할지
 
+      # ---- 정보창 2: 소규모환경영향평가 ----
+      # 앞 단계가 실패해도 이 단계는 실행됩니다. (한쪽 실패가 다른 쪽 갱신을 막지 않도록)
+      - name: 소규모환경영향평가 수집
+        if: ${{ !cancelled() }}
+        run: python scripts/fetch_eiass.py
+        env:
+          QUERY: "태양광"
+          LOOKBACK_DAYS: "30"      # 접수일 기준 최근 며칠 사업까지 담을지
+          INCLUDE_CHOAN: "N"       # 진행구분 '초안' 포함 여부 (Y/N)
+          BONAN_CODES: "0,A"       # 진행구분 코드: 평가서=0, 재협의=A, 변경협의=B
+
       - name: 변경된 데이터 저장
+        if: ${{ !cancelled() }}
         run: |
           git config user.name "notice-bot"
           git config user.email "notice-bot@users.noreply.github.com"
@@ -37,5 +50,6 @@ jobs:
             echo "변경 없음"
           else
             git commit -m "데이터 갱신 $(TZ=Asia/Seoul date +'%Y-%m-%d %H:%M')"
+            git pull --rebase
             git push
           fi
