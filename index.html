@@ -89,6 +89,18 @@
   dl.kv { display: grid; grid-template-columns: minmax(80px, 28%) 1fr; margin: 0; border-top: 1px solid var(--line); }
   dl.kv dt, dl.kv dd { margin: 0; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 13px; word-break: break-word; }
   dl.kv dt { color: var(--muted); }
+  ol.steps { list-style: none; display: flex; margin: 0 0 4px; padding: 0; }
+  ol.steps li { flex: 1; text-align: center; font-size: 12px; color: var(--muted); position: relative; padding-top: 18px; }
+  ol.steps li::before { content: ""; position: absolute; top: 4px; left: 50%; width: 10px; height: 10px; margin-left: -5px;
+                        border-radius: 50%; background: var(--line); z-index: 1; }
+  ol.steps li::after { content: ""; position: absolute; top: 8px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+  ol.steps li:first-child::after { display: none; }
+  ol.steps li.cur { color: var(--text); font-weight: 700; }
+  ol.steps li.cur::before { background: var(--new); }
+  ol.steps li.done::before { background: var(--accent); }
+  .sec-title { font-size: 14px; font-weight: 700; background: var(--accent-soft); color: var(--text); padding: 6px 10px;
+               border-radius: 6px; margin: 4px 0 6px; }
+  .detail dd { white-space: pre-line; }
   .detail .note { font-size: 12px; color: var(--muted); margin-top: 12px; }
   .detail .plain { font-size: 13px; white-space: pre-wrap; word-break: break-word; }
   @media (max-width: 600px) {
@@ -360,7 +372,8 @@
       $foot.appendChild(document.createTextNode("행을 누르면 이 화면 안에서 상세 내용이 열립니다 · ")); $foot.appendChild(a);
       if (prov.status === "fail") {
         $warn.textContent = "이번 자동 수집에서 이 지자체를 읽지 못했습니다" +
-          (prov.lastOk ? " (마지막 성공 " + prov.lastOk + "). 아래는 그때 저장된 내용입니다." : ". 아직 저장된 내용이 없습니다.");
+          (prov.lastOk ? " (마지막 성공 " + prov.lastOk + "). 아래는 그때 저장된 내용입니다." : ". 아직 저장된 내용이 없습니다.") +
+          (prov.error ? " [원인: " + prov.error + "]" : "");
         $warn.hidden = false;
       }
       var items = prov.items || [];
@@ -419,13 +432,31 @@
     function openDetail(prov, it) {
       $dTitle.textContent = prov.name + " · " + it.no;
       $dBody.textContent = "";
-      $dBody.appendChild(el("h3", "", "민원 요약"));
-      $dBody.appendChild(kv([["민원접수번호", it.no], ["민원사무명", it.title], ["접수일", dotted(it.receipt)],
-        ["처리기한", dotted(it.deadline)], ["처리절차", it.step], ["처리단계", it.stage], ["처리상태", it.status]]));
       var d = it.detail;
-      if (d && (d.fields && d.fields.length)) {
-        $dBody.appendChild(el("h3", "", "상세 내용"));
-        $dBody.appendChild(kv(d.fields));
+      var hasSec = !!(d && d.sections && d.sections.length);
+      // 처리단계 막대: 사이트 상세 화면의 '처리상태'와 같은 표시
+      var steps = d && d.steps && d.steps.length ? d.steps : null;
+      if (steps) {
+        var cur = parseInt((it.stage || "").split("/")[0], 10) - 1;
+        if (!(cur >= 0)) cur = -1;
+        $dBody.appendChild(el("h3", "", "처리상태"));
+        var ol = el("ol", "steps");
+        steps.forEach(function (name, i) {
+          ol.appendChild(el("li", i === cur ? "cur" : (i < cur ? "done" : ""), name));
+        });
+        $dBody.appendChild(ol);
+      }
+      // 민원정보: 상세 화면에서 읽은 항목이 있으면 그것을, 없으면 목록에서 읽은 요약을 보여준다
+      var info = d && d.fields && d.fields.length ? d.fields : null;
+      $dBody.appendChild(el("h3", "", "민원정보"));
+      $dBody.appendChild(kv(info || [["민원접수번호", it.no], ["민원사무명", it.title], ["접수일", dotted(it.receipt)],
+        ["처리기한", dotted(it.deadline)], ["처리절차", it.step], ["처리단계", it.stage], ["처리상태", it.status]]));
+      if (hasSec) {
+        $dBody.appendChild(el("h3", "", "공개 내역"));
+        d.sections.forEach(function (sec) {
+          if (sec.title) $dBody.appendChild(el("div", "sec-title", sec.title));
+          $dBody.appendChild(kv(sec.lines.map(function (l) { return [l[0] || "내용", l[1]]; })));
+        });
       }
       if (d && d.tables) d.tables.forEach(function (tb) {
         $dBody.appendChild(el("h3", "", "처리 내역"));
