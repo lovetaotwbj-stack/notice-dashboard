@@ -1,12 +1,22 @@
 name: 정보 수집
 
+# 임시 버전: 정보창 1·2·3을 모두 GitHub 서버에서 수집합니다. (하루 4번)
+# 해외 접속을 막는 사이트(정보창 2, 정보창 3의 경남 외 7곳)는 실패할 수 있습니다.
+# 집 PC 러너를 설치하면 정보창 2·3은 update-korea.yml 로 옮깁니다.
+
 on:
   schedule:
-    - cron: "0 22 * * *"   # 매일 한국시간 오전 7시 (UTC 22시). GitHub 사정으로 몇 분~수십 분 늦을 수 있음
-  workflow_dispatch:        # 수동 실행 버튼
+    # 매일 한국시간 오전 7시, 11시, 오후 2시, 6시 (GitHub 시각은 UTC라서 9시간 전으로 적습니다)
+    - cron: "0 22 * * *"      # 오전 7시
+    - cron: "0 2,5,9 * * *"   # 오전 11시, 오후 2시, 오후 6시
+  workflow_dispatch:          # 수동 실행 버튼
 
 permissions:
   contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
 
 jobs:
   fetch:
@@ -30,48 +40,27 @@ jobs:
           LOOKBACK_DAYS: "30"      # 오늘 기준 최근 며칠 공고까지 확인할지
 
       # ---- 정보창 2: 소규모환경영향평가 ----
-      # 접속 진단: 이 실행 서버의 위치와 EIASS 접속 상태를 로그에 남깁니다. (원인 파악용, 실패해도 무시)
-      - name: 접속 진단 (EIASS)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: |
-          echo "== 이 실행 서버의 IP/위치 =="
-          curl -s -m 15 https://ipinfo.io/json | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('ip'), d.get('country'), d.get('region'), d.get('org'))" || echo "위치 조회 실패"
-          echo "== EIASS 접속 시험 (연결 15초 제한) =="
-          curl -sS -m 25 --connect-timeout 15 -o /dev/null -w "상태코드 %{http_code}, 연결까지 %{time_connect}초\n" https://www.eiass.go.kr/ || true
-          echo "== EIASS 인증서 =="
-          echo | timeout 25 openssl s_client -connect www.eiass.go.kr:443 -servername www.eiass.go.kr 2>&1 | grep -E "^depth|^verify|^ *[0-9] s:|^ *i:|Verification|Verify return|errno|timed out" | head -20 || true
-
-      # 앞 단계가 실패해도 이 단계는 실행됩니다. (한쪽 실패가 다른 쪽 갱신을 막지 않도록)
+      # 접속이 막히면 실패하지만, 하루 4번 실패 알림 메일이 오지 않도록 실패해도 넘어갑니다.
       - name: 소규모환경영향평가 수집
         if: ${{ !cancelled() }}
+        continue-on-error: true
         run: python scripts/fetch_eiass.py
         env:
           QUERY: "태양광"
-          LOOKBACK_DAYS: "30"      # 접수일 기준 최근 며칠 사업까지 담을지
-          INCLUDE_CHOAN: "N"       # 진행구분 '초안' 포함 여부 (Y/N)
-          BONAN_CODES: "0,A"       # 진행구분 코드: 평가서=0, 재협의=A, 변경협의=B
-          INSECURE_SSL: "N"        # 비상용. 인증서 오류가 계속될 때만 "Y"로 (README 참고)
+          LOOKBACK_DAYS: "30"
+          INCLUDE_CHOAN: "N"
+          BONAN_CODES: "0,A"
+          INSECURE_SSL: "N"
 
       # ---- 정보창 3: 광역 지자체 민원처리 현황 ('전기사업허가') ----
-      # 접속 진단: 지자체별 접속 상태를 로그에 남깁니다. (원인 파악용, 실패해도 무시)
-      - name: 접속 진단 (지자체)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: |
-          for u in https://minwon.gwd.go.kr https://sido.gg.go.kr https://mwhj.chungbuk.go.kr https://minwon.chungnam.go.kr http://minwon.jeonbuk.go.kr https://sido.jeonnam.go.kr https://sido.gb.go.kr https://www.gyeongnam.go.kr; do
-            echo "== $u"
-            curl -sS -m 30 --connect-timeout 15 -o /dev/null -w "상태코드 %{http_code}, 연결까지 %{time_connect}초, 전체 %{time_total}초\n" "$u/" || true
-          done
-
-      # 지자체 한 곳이 실패해도 나머지는 갱신됩니다. 8곳 모두 실패할 때만 빨간색으로 끝납니다.
       - name: 민원처리 현황 수집
         if: ${{ !cancelled() }}
+        continue-on-error: true
         run: python scripts/fetch_minwon.py
         env:
           KEYWORD: "전기사업허가"
-          LOOKBACK_DAYS: "30"      # 접수일 기준 최근 며칠 민원까지 담을지
-          INSECURE_SSL: "N"        # 비상용. 특정 지자체의 인증서 오류가 계속될 때만 "Y"로 (README 참고)
+          LOOKBACK_DAYS: "30"
+          INSECURE_SSL: "N"
 
       - name: 변경된 데이터 저장
         if: ${{ !cancelled() }}
@@ -83,6 +72,8 @@ jobs:
             echo "변경 없음"
           else
             git commit -m "데이터 갱신 $(TZ=Asia/Seoul date +'%Y-%m-%d %H:%M')"
-            git pull --rebase
-            git push
+            for i in 1 2 3 4 5; do
+              git pull --rebase && git push && break
+              sleep $((i * 3))
+            done
           fi
