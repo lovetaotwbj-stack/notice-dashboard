@@ -63,6 +63,34 @@
   .pill { display: inline-block; font-size: 12px; border-radius: 999px; padding: 1px 9px; white-space: nowrap;
           background: var(--done-soft); color: var(--done); }
   .pill.go { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  /* 정보창 3: 민원처리 현황 */
+  .picker { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .picker label { font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .picker select { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: var(--text); background: var(--card);
+                   border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .picker select:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .scroll { overflow: auto; flex: 1; }
+  .warn { margin: 10px 16px 0; padding: 8px 12px; border-radius: 8px; background: var(--new-soft); color: var(--new);
+          font-size: 13px; }
+  .tbl .sub { font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+  .tbl tbody tr.click { cursor: pointer; }
+  .tbl tbody tr.click:hover { background: var(--accent-soft); }
+  .detail-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .btn { font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-soft);
+         border: 1px solid transparent; border-radius: 8px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: var(--accent); }
+  .detail-bar .grow { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .detail-bar a, .detail-bar button.linkish { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0;
+                                              padding: 0; cursor: pointer; text-decoration: underline; white-space: nowrap; }
+  .detail { padding: 12px 16px 18px; }
+  .detail h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); font-weight: 600; }
+  .detail h3:first-child { margin-top: 0; }
+  dl.kv { display: grid; grid-template-columns: minmax(80px, 28%) 1fr; margin: 0; border-top: 1px solid var(--line); }
+  dl.kv dt, dl.kv dd { margin: 0; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 13px; word-break: break-word; }
+  dl.kv dt { color: var(--muted); }
+  .detail .note { font-size: 12px; color: var(--muted); margin-top: 12px; }
+  .detail .plain { font-size: 13px; white-space: pre-wrap; word-break: break-word; }
   @media (max-width: 600px) {
     .tbl thead { display: none; }
     .tbl tr { display: block; padding: 10px 16px; border-bottom: 1px solid var(--line); }
@@ -114,8 +142,36 @@
     </div>
   </section>
 
-  <!-- 정보창 3~4: 나중에 채울 자리 -->
-  <section class="panel placeholder"><div><b>정보창 3</b>준비 중입니다</div></section>
+  <!-- 정보창 3: 광역 지자체 민원처리 현황 -->
+  <section class="panel" aria-labelledby="p3-title">
+    <div class="panel-head">
+      <h2 id="p3-title">민원처리 현황 · 전기사업허가</h2>
+      <div class="meta" id="p3-meta">불러오는 중…</div>
+      <div class="picker">
+        <label for="p3-select">지자체 선택</label>
+        <select id="p3-select"><option value="">불러오는 중…</option></select>
+      </div>
+    </div>
+    <div class="scroll" id="p3-list-view">
+      <div class="warn" id="p3-warn" hidden></div>
+      <table class="tbl" id="p3-table" hidden>
+        <thead><tr><th scope="col">접수일</th><th scope="col">민원사무명</th><th scope="col">처리기한</th><th scope="col">처리단계</th><th scope="col">처리상태</th></tr></thead>
+        <tbody id="p3-body"></tbody>
+      </table>
+      <div class="state" id="p3-state">위에서 지자체를 선택해 주세요.</div>
+    </div>
+    <div class="scroll" id="p3-detail-view" hidden>
+      <div class="detail-bar">
+        <button type="button" class="btn" id="p3-back">← 목록으로</button>
+        <span class="grow" id="p3-detail-title"></span>
+        <span id="p3-orig"></span>
+      </div>
+      <div class="detail" id="p3-detail"></div>
+    </div>
+    <div class="foot" id="p3-foot">지자체를 선택하면 해당 지자체의 최근 30일 민원처리 내역이 표시됩니다.</div>
+  </section>
+
+  <!-- 정보창 4: 나중에 채울 자리 -->
   <section class="panel placeholder"><div><b>정보창 4</b>준비 중입니다</div></section>
 </main>
 
@@ -267,6 +323,173 @@
       .catch(function () {
         $meta.textContent = "데이터를 불러오지 못했습니다";
         showState("data/eiass.json 파일을 찾을 수 없습니다. (미리보기는 주소 끝에 ?demo=1 을 붙여 보세요)");
+      });
+  })();
+
+  /* ---------- 정보창 3: 광역 지자체 민원처리 현황 ---------- */
+  (function () {
+    var $meta = document.getElementById("p3-meta"), $sel = document.getElementById("p3-select");
+    var $listView = document.getElementById("p3-list-view"), $detailView = document.getElementById("p3-detail-view");
+    var $table = document.getElementById("p3-table"), $body = document.getElementById("p3-body");
+    var $state = document.getElementById("p3-state"), $warn = document.getElementById("p3-warn");
+    var $foot = document.getElementById("p3-foot"), $back = document.getElementById("p3-back");
+    var $dTitle = document.getElementById("p3-detail-title"), $dBody = document.getElementById("p3-detail");
+    var $orig = document.getElementById("p3-orig");
+    var KEY = "p3-province";
+    var data = { provinces: [] }, current = null, inDetail = false, pushed = false;
+
+    function store(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+    function recall() { try { return localStorage.getItem(KEY) || ""; } catch (e) { return ""; } }
+    function find(code) { return data.provinces.filter(function (p) { return p.code === code; })[0]; }
+    function dotted(iso) { return iso ? iso.replace(/-/g, ".") : "-"; }
+    function el(tag, cls, text) {
+      var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e;
+    }
+    function cell(cls, label, text) {
+      var c = el("td", cls, text); if (label) c.setAttribute("data-label", label); return c;
+    }
+    function showState(text) { $state.textContent = text; $state.hidden = false; $table.hidden = true; }
+
+    /* ---- 목록 ---- */
+    function renderList(prov) {
+      $warn.hidden = true; $body.textContent = "";
+      if (!prov) { $foot.textContent = "지자체를 선택하면 해당 지자체의 최근 30일 민원처리 내역이 표시됩니다."; showState("위에서 지자체를 선택해 주세요."); return; }
+      $foot.textContent = "";
+      var a = el("a", "", prov.name + " 민원처리공개 사이트 바로가기");
+      a.href = prov.page; a.target = "_blank"; a.rel = "noopener"; a.style.color = "var(--accent)";
+      $foot.appendChild(document.createTextNode("행을 누르면 이 화면 안에서 상세 내용이 열립니다 · ")); $foot.appendChild(a);
+      if (prov.status === "fail") {
+        $warn.textContent = "이번 자동 수집에서 이 지자체를 읽지 못했습니다" +
+          (prov.lastOk ? " (마지막 성공 " + prov.lastOk + "). 아래는 그때 저장된 내용입니다." : ". 아직 저장된 내용이 없습니다.");
+        $warn.hidden = false;
+      }
+      var items = prov.items || [];
+      if (!items.length) {
+        showState(prov.status === "fail" ? "표시할 내용이 없습니다." : "최근 " + (data.lookbackDays || 30) + "일 안에 접수된 '" + (data.keyword || "") + "' 민원이 없습니다.");
+        return;
+      }
+      $state.hidden = true; $table.hidden = false;
+      items.forEach(function (it) {
+        var tr = el("tr", "click");
+        var t = cell("t", "", "");
+        var link = el("a", "", "");
+        link.href = "#"; link.setAttribute("role", "button");
+        if (isNew(it)) link.appendChild(badgeNew());
+        link.appendChild(document.createTextNode(it.title));
+        t.appendChild(link); t.appendChild(el("div", "sub", "접수번호 " + it.no));
+        var st = cell("", "", ""); if (it.status) {
+          var pill = el("span", "pill" + (it.status.indexOf("처리중") >= 0 ? " go" : ""), it.status); st.appendChild(pill);
+        }
+        tr.appendChild(cell("d", "접수", dotted(it.receipt)));
+        tr.appendChild(t);
+        tr.appendChild(cell("d", "기한", dotted(it.deadline)));
+        tr.appendChild(cell("d", "단계", [it.step, it.stage].filter(Boolean).join(" ")));
+        tr.appendChild(st);
+        function open(e) { e.preventDefault(); openDetail(prov, it); }
+        tr.addEventListener("click", open);
+        link.addEventListener("click", function (e) { e.stopPropagation(); open(e); });
+        $body.appendChild(tr);
+      });
+    }
+
+    /* ---- 상세 (같은 화면 안에서) ---- */
+    function kv(pairs) {
+      var dl = el("dl", "kv");
+      pairs.forEach(function (p) { if (!p[1]) return; dl.appendChild(el("dt", "", p[0])); dl.appendChild(el("dd", "", p[1])); });
+      return dl;
+    }
+    function origLink(prov, it) {
+      $orig.textContent = "";
+      if (demo) return;
+      if (prov.type === "gyeongnam" && it.url) {
+        var a = el("a", "", "사이트 원문 ↗"); a.href = it.url; a.target = "_blank"; a.rel = "noopener"; $orig.appendChild(a);
+      } else if (prov.type === "citynet") {
+        // 사이트의 '상세보기'와 같은 방식(POST)으로 원문을 새 창에 연다. 필요할 때 직접 누르는 보조 링크
+        var b = el("button", "linkish", "사이트 원문 ↗"); b.type = "button";
+        b.addEventListener("click", function () {
+          var f = document.createElement("form"); f.method = "post"; f.action = prov.action; f.target = "_blank";
+          [["method", "read"], ["mwTakeNo", it.mwTakeNo], ["sidoMwAfrCatNo", it.cat || ""], ["currPage", "1"], ["pageSize", "10"]].forEach(function (kv2) {
+            var i = document.createElement("input"); i.type = "hidden"; i.name = kv2[0]; i.value = kv2[1]; f.appendChild(i);
+          });
+          f.style.display = "none"; document.body.appendChild(f); f.submit(); document.body.removeChild(f);
+        });
+        $orig.appendChild(b);
+      }
+    }
+    function openDetail(prov, it) {
+      $dTitle.textContent = prov.name + " · " + it.no;
+      $dBody.textContent = "";
+      $dBody.appendChild(el("h3", "", "민원 요약"));
+      $dBody.appendChild(kv([["민원접수번호", it.no], ["민원사무명", it.title], ["접수일", dotted(it.receipt)],
+        ["처리기한", dotted(it.deadline)], ["처리절차", it.step], ["처리단계", it.stage], ["처리상태", it.status]]));
+      var d = it.detail;
+      if (d && (d.fields && d.fields.length)) {
+        $dBody.appendChild(el("h3", "", "상세 내용"));
+        $dBody.appendChild(kv(d.fields));
+      }
+      if (d && d.tables) d.tables.forEach(function (tb) {
+        $dBody.appendChild(el("h3", "", "처리 내역"));
+        var wrap = el("div", "tbl-wrap"), t = el("table", "tbl"), thead = el("thead"), hr = el("tr"), tbody = el("tbody");
+        (tb.head || []).forEach(function (h) { hr.appendChild(el("th", "", h)); });
+        thead.appendChild(hr); t.appendChild(thead);
+        (tb.rows || []).forEach(function (r) {
+          var tr = el("tr"); r.forEach(function (c) { tr.appendChild(el("td", "", c)); }); tbody.appendChild(tr);
+        });
+        t.appendChild(tbody); wrap.appendChild(t); $dBody.appendChild(wrap);
+      });
+      if (d && d.text) { $dBody.appendChild(el("h3", "", "상세 화면 내용")); $dBody.appendChild(el("div", "plain", d.text)); }
+      if (!d) $dBody.appendChild(el("div", "note", "상세 내용은 다음 자동 수집 때 저장됩니다. 지금은 위 요약만 표시됩니다."));
+      $dBody.appendChild(el("div", "note", "자동 수집 시점의 내용입니다. 최신 처리 현황은 지자체 사이트에서 확인하세요."));
+      origLink(prov, it);
+      $listView.hidden = true; $detailView.hidden = false; $detailView.scrollTop = 0; inDetail = true;
+      try { history.pushState({ p3: 1 }, ""); pushed = true; } catch (e) { pushed = false; }
+      $back.focus();
+    }
+    function showList() {
+      $detailView.hidden = true; $listView.hidden = false; inDetail = false;
+    }
+    function goBack() {
+      if (!inDetail) return;
+      if (pushed) { pushed = false; try { history.back(); return; } catch (e) {} }
+      showList();
+    }
+    $back.addEventListener("click", goBack);
+    window.addEventListener("popstate", function () { pushed = false; if (inDetail) showList(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && inDetail) goBack(); });
+
+    /* ---- 지자체 선택 ---- */
+    function fillSelect() {
+      $sel.textContent = "";
+      var first = el("option", "", "지자체를 선택하세요"); first.value = ""; $sel.appendChild(first);
+      data.provinces.forEach(function (p) {
+        var n = (p.items || []).length;
+        var label = p.name + (p.status === "fail" ? (n ? " (" + n + "건 · 갱신 실패)" : " (수집 실패)") : " (" + n + "건)");
+        var o = el("option", "", label); o.value = p.code; $sel.appendChild(o);
+      });
+    }
+    $sel.addEventListener("change", function () {
+      showList(); current = $sel.value; store(current); renderList(find(current));
+    });
+
+    loadJson(demo ? "data/minwon.sample.json" : "data/minwon.json")
+      .then(function (d) {
+        data = d; data.provinces = d.provinces || [];
+        if (!data.provinces.length) {
+          $meta.textContent = "아직 수집된 데이터가 없습니다";
+          $sel.textContent = ""; var o = el("option", "", "첫 자동 실행 후 선택할 수 있습니다"); o.value = ""; $sel.appendChild(o);
+          $sel.disabled = true; showState("첫 자동 실행 후 표시됩니다."); return;
+        }
+        var okCount = data.provinces.filter(function (p) { return p.status === "ok"; }).length;
+        $meta.textContent = "마지막 확인 " + (d.updated || "-") + " · 최근 " + (d.lookbackDays || 30) + "일 접수 · " +
+          data.provinces.length + "곳 중 " + okCount + "곳 정상";
+        fillSelect();
+        var saved = recall();
+        if (saved && find(saved)) { $sel.value = saved; current = saved; renderList(find(saved)); }
+      })
+      .catch(function () {
+        $meta.textContent = "데이터를 불러오지 못했습니다";
+        $sel.textContent = ""; var o = el("option", "", "데이터 없음"); o.value = ""; $sel.appendChild(o); $sel.disabled = true;
+        showState("data/minwon.json 파일을 찾을 수 없습니다. (미리보기는 주소 끝에 ?demo=1 을 붙여 보세요)");
       });
   })();
 })();
