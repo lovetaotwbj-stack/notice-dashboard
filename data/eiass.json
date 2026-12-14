@@ -1,8 +1,8 @@
 {
- "updated": "2026-12-14 11:01",
+ "updated": "2026-12-14 11:31",
  "query": "태양광",
  "lookbackDays": 30,
- "siteTotal": 10358,
+ "siteTotal": 10359,
  "source": "환경영향평가정보지원시스템 소규모환경영향평가 사업조회",
  "sourceUrl": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
  "items": [
@@ -35,6 +35,16 @@
    "done": "",
    "status": "본협의(진행)",
    "firstSeen": "2026-12-10"
+  },
+  {
+   "id": "HG20260784_106534",
+   "perCd": "HG20260784",
+   "seq": "106534",
+   "title": "이천시 장호원읍 나래리 580-3번지 일원 태양광발전시설 조성사업",
+   "receipt": "2026-12-10",
+   "done": "",
+   "status": "본협의(진행)",
+   "firstSeen": "2026-12-14"
   },
   {
    "id": "JN20260079_106346",
