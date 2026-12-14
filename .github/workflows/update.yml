@@ -20,7 +20,7 @@ jobs:
           python-version: "3.12"
 
       - name: 라이브러리 설치
-        run: pip install requests beautifulsoup4
+        run: pip install requests beautifulsoup4 cryptography
 
       # ---- 정보창 1: 지방 입법예고 ----
       - name: 입법예고 수집
@@ -39,6 +39,7 @@ jobs:
           LOOKBACK_DAYS: "30"      # 접수일 기준 최근 며칠 사업까지 담을지
           INCLUDE_CHOAN: "N"       # 진행구분 '초안' 포함 여부 (Y/N)
           BONAN_CODES: "0,A"       # 진행구분 코드: 평가서=0, 재협의=A, 변경협의=B
+          INSECURE_SSL: "N"        # 비상용. 인증서 오류가 계속될 때만 "Y"로 (README 참고)
 
       - name: 변경된 데이터 저장
         if: ${{ !cancelled() }}
