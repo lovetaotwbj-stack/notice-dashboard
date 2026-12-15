@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BayWa r.e. Korea Solar 정보 모니터링 대시보드</title>
+<title>태양광 정보 모니터링 대시보드</title>
 <style>
   :root {
     --bg: #f5f6f8; --card: #ffffff; --text: #1c2430; --muted: #667085; --line: #e3e7ee;
@@ -111,6 +111,41 @@
   .o-solar mark { background: var(--new-soft); color: inherit; border-radius: 3px; padding: 0 2px; }
   .pill.sol { background: var(--accent-soft); color: var(--accent); font-weight: 600; margin-left: 6px; }
 
+  /* 정보창 4: 토지 검토 */
+  .panel.wide { grid-column: 1 / -1; max-height: none; }
+  .p4-body { padding: 12px 16px 16px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+  .p4-setup { font-size: 13px; background: var(--new-soft); border-radius: 8px; padding: 8px 12px; }
+  .p4-addrow { display: flex; gap: 8px; }
+  .p4-addrow input { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  .p4-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .p4-it { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
+  .p4-it .n { color: var(--muted); min-width: 18px; }
+  .p4-it .q { font-weight: 600; }
+  .p4-it .ok { color: var(--muted); }
+  .p4-it .bad, .p4-tbl .bad { color: var(--new); }
+  .p4-it .p4-sel { font: inherit; font-size: 13px; max-width: 100%; }
+  .p4-it .p4-x { margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; }
+  .p4-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .btn.pri { background: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .p4-prog { font-size: 12px; color: var(--muted); }
+  .p4-res { flex: none; overflow: auto; }
+  .p4-tbl td.p4-c { font-size: 13px; vertical-align: top; }
+  .p4-tbl td.p4-c[data-label="지목"], .p4-tbl td.p4-c[data-label="면적"], .p4-tbl td.p4-c[data-label="공시지가"] { white-space: nowrap; }
+  .p4-tbl tr.click { cursor: pointer; }
+  .p4-tbl .dash { color: var(--muted); font-size: 12px; }
+  .lchip { display: inline-block; font-size: 12px; border-radius: 999px; padding: 0 8px; margin: 0 4px 3px 0; background: var(--done-soft); color: var(--done); white-space: nowrap; }
+  .lchip.zone { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .lchip.dist, .lchip.farm, .lchip.env, .lchip.heri, .lchip.risk { background: var(--new-soft); color: var(--new); }
+  .lchip.fail { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+  .p4-more { font-size: 12px; line-height: 1.7; padding: 6px 4px; }
+  .p4-more .h { font-weight: 700; margin-top: 6px; }
+  .p4-more .kvl { word-break: break-all; color: var(--muted); }
+  .p4-more .kvl b { color: var(--text); }
+  .p4-more .lnks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .p4-more a.btn { text-decoration: none; }
+  .p4-note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+
   /* 정보창 3: 민원처리 현황 */
   .picker { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
   .picker label { font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -161,7 +196,7 @@
 </head>
 <body>
 <header>
-  <h1>BayWa r.e. Korea Solar 정보 모니터링 대시보드</h1>
+  <h1>태양광 정보 모니터링 대시보드</h1>
   <span class="sub" id="today"></span>
   <span class="demo" id="demo" hidden>샘플 데이터 미리보기</span>
 </header>
@@ -233,7 +268,7 @@
   </section>
 
   <!-- 정보창 3: 광역 지자체 민원처리 현황 -->
-  <section class="panel" aria-labelledby="p3-title">
+  <section class="panel wide" aria-labelledby="p3-title">
     <div class="panel-head">
       <h2 id="p3-title">민원처리 현황 · 전기사업허가</h2>
       <div class="meta" id="p3-meta">불러오는 중…</div>
@@ -261,10 +296,39 @@
     <div class="foot" id="p3-foot">지자체를 선택하면 해당 지자체의 최근 30일 민원처리 내역이 표시됩니다.</div>
   </section>
 
-  <!-- 정보창 4: 나중에 채울 자리 -->
-  <section class="panel placeholder"><div><b>정보창 4</b>준비 중입니다</div></section>
+  <!-- 정보창 4: 토지 검토 -->
+  <section class="panel wide" aria-labelledby="p4-title">
+    <div class="panel-head">
+      <h2 id="p4-title">토지 검토 · 지번별 규제 조회</h2>
+      <div class="meta">V-World 실시간 조회 · 조회 결과는 저장되지 않고 화면에만 표시됩니다 (입력한 주소 글자만 이 브라우저에 기억)</div>
+    </div>
+    <div class="p4-body">
+      <div class="p4-setup" id="p4-setup" hidden>
+        <b>처음 한 번 설정이 필요합니다.</b> V-World 인증키를 <code>vworld-config.js</code> 파일에 넣어 주세요. (자세한 방법은 안내 문서 참고)
+      </div>
+      <div class="p4-addrow">
+        <input id="p4-q" type="text" maxlength="100" autocomplete="off" placeholder="지번 주소 입력 후 Enter (예: 충남 계룡시 두마면 농소리 123-4) · 여러 줄을 붙여넣어도 됩니다" aria-label="지번 주소">
+        <button class="btn" id="p4-add" type="button">추가</button>
+      </div>
+      <ul class="p4-list" id="p4-list"></ul>
+      <div class="p4-act">
+        <button class="btn pri" id="p4-run" type="button" disabled>검토시작</button>
+        <button class="btn" id="p4-clear" type="button">모두 지우기</button>
+        <button class="btn" id="p4-csv" type="button" hidden>CSV 저장</button>
+        <span class="p4-prog" id="p4-prog" role="status"></span>
+      </div>
+      <div class="scroll p4-res" id="p4-res" hidden>
+        <table class="tbl p4-tbl">
+          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적</th><th scope="col">공시지가</th><th scope="col">용도지역·지구</th><th scope="col">농림·산지</th><th scope="col">환경·보호</th><th scope="col">국가유산</th><th scope="col">재해·기타</th></tr></thead>
+          <tbody id="p4-tb"></tbody>
+        </table>
+        <div class="sm p4-note">행을 누르면 세부 속성과 외부 확인 링크가 열립니다. 면적은 도형으로 계산한 값이라 지적공부와 다를 수 있습니다. 소유자·근저당·생태자연도는 이 화면에서 확인할 수 없어 외부 링크로 안내합니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요.</div>
+      </div>
+    </div>
+  </section>
 </main>
 
+<script src="vworld-config.js"></script>
 <script>
 (function () {
   var NEW_DAYS = 3;                       // 처음 발견한 지 며칠까지 NEW로 표시할지
@@ -999,6 +1063,282 @@
         $sel.textContent = ""; var o = el("option", "", "데이터 없음"); o.value = ""; $sel.appendChild(o); $sel.disabled = true;
         showState("data/minwon.json 파일을 찾을 수 없습니다. (미리보기는 주소 끝에 ?demo=1 을 붙여 보세요)");
       });
+  })();
+
+  /* ---------- 정보창 4: 토지 검토 (지번 여러 개 → 표) ---------- */
+  (function () {
+    var CFG = window.VWORLD_CONFIG || {};
+    var KEY = String(CFG.key || "").trim(), DOMAIN = String(CFG.domain || location.hostname).trim();
+    var hasKey = demo || (KEY && !/PASTE|붙여|여기/.test(KEY));
+    var API = "https://api.vworld.kr/req/";
+    var $q = document.getElementById("p4-q"), $list = document.getElementById("p4-list"), $prog = document.getElementById("p4-prog");
+    var $res = document.getElementById("p4-res"), $tb = document.getElementById("p4-tb"), $setup = document.getElementById("p4-setup");
+    var $run = document.getElementById("p4-run"), $csv = document.getElementById("p4-csv");
+    function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
+    function store(v) { try { localStorage.setItem("p4-list", JSON.stringify(v)); } catch (e) {} }
+    function recall() { try { var v = JSON.parse(localStorage.getItem("p4-list") || "[]"); return Array.isArray(v) ? v.filter(function (x) { return typeof x === "string"; }).slice(0, 200) : []; } catch (e) { return []; } }
+    if (!hasKey) $setup.hidden = false;
+
+    /* 조회할 항목: [서비스ID, 이름, 묶음, 건수] — 묶음 zone 용도지역 / dist 용도지구 / farm 농림·산지 / env 환경·보호 / heri 국가유산 / risk 재해 */
+    var L = [
+      ["UQ111", "도시지역", "zone", 5], ["UQ112", "관리지역", "zone", 5], ["UQ113", "농림지역", "zone", 5], ["UQ114", "자연환경보전지역", "zone", 5],
+      ["UQ121", "경관지구", "dist"], ["UQ126", "보호지구", "dist"], ["UQ128", "취락지구", "dist"], ["UQ129", "개발진흥지구", "dist"], ["UQ130", "특정용도제한지구", "dist"],
+      ["UD801", "개발제한구역", "dist"], ["UQ162", "도시자연공원구역", "dist"],
+      ["AGRIXUE101", "농업진흥지역", "farm"], ["AGRIXUE102", "영농여건불리농지", "farm"], ["UF151", "산림보호구역", "farm"], ["UF901", "백두대간보호지역", "farm"],
+      ["UF602", "임업·산촌진흥권역", "farm"], ["FSDIFRSTS", "산림입지도", "farm"],
+      ["UM221", "야생동식물보호", "env"], ["UM901", "습지보호지역", "env"], ["UM710", "상수원보호", "env"], ["UM000", "가축사육제한구역", "env"],
+      ["UM301", "대기환경규제지역", "env"], ["UO101", "교육환경보호구역", "env"], ["UO601", "관광지", "env"],
+      ["UO301", "국가유산보호도", "heri"], ["UO501", "전통사찰보존", "heri"],
+      ["UP401", "급경사재해예방지역", "risk"], ["UP201", "재해위험지구", "risk"]
+    ].map(function (a) { return { id: "LT_C_" + a[0], name: a[1], g: a[2], n: a[3] || 3 }; });
+    var JIMOK = { 전: "전", 답: "답", 과: "과수원", 목: "목장용지", 임: "임야", 광: "광천지", 염: "염전", 대: "대", 장: "공장용지", 학: "학교용지", 차: "주차장", 주: "주유소용지", 창: "창고용지", 도: "도로", 철: "철도용지", 제: "제방", 천: "하천", 구: "구거", 유: "유지", 양: "양어장", 수: "수도용지", 공: "공원", 체: "체육용지", 원: "유원지", 종: "종교용지", 사: "사적지", 묘: "묘지", 잡: "잡종지" };
+    var FATAL = { INVALID_KEY: 1, INCORRECT_KEY: 1, UNAVAILABLE_KEY: 1, OVER_REQUEST_LIMIT: 1 };
+
+    /* ---- 통신 (먼저 일반 요청, 막히면 JSONP) ---- */
+    var useJsonp = false, jpn = 0;
+    function qs(p) { return Object.keys(p).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(p[k]); }).join("&"); }
+    function jsonp(url) {
+      return new Promise(function (res, rej) {
+        var cb = "__vw" + (++jpn) + "_" + Date.now(), s = document.createElement("script"), done = false, t;
+        function end() { delete window[cb]; clearTimeout(t); if (s.parentNode) s.parentNode.removeChild(s); }
+        window[cb] = function (d) { if (done) return; done = true; end(); res(d); };
+        t = setTimeout(function () { if (done) return; done = true; end(); rej(new Error("시간 초과")); }, 20000);
+        s.onerror = function () { if (done) return; done = true; end(); rej(new Error("연결 실패")); };
+        s.src = url + "&callback=" + cb; document.head.appendChild(s);
+      });
+    }
+    function call(op, params) {
+      if (demo) return Promise.resolve(mock(op, params));
+      var p = {}; Object.keys(params).forEach(function (k) { p[k] = params[k]; });
+      p.key = KEY; p.domain = DOMAIN; p.format = "json"; p.errorformat = "json";
+      var url = API + op + "?" + qs(p);
+      var viaJsonp = function () { return jsonp(url); };
+      if (useJsonp) return viaJsonp();
+      return fetch(url).then(function (r) { return r.json(); }).catch(function (e) {
+        if (e instanceof TypeError) { useJsonp = true; return viaJsonp(); }
+        throw e;
+      });
+    }
+    function check(d) {
+      var r = d && d.response;
+      if (!r) throw new Error("응답 형식 오류");
+      if (r.status === "ERROR") { var er = r.error || {}, e = new Error((er.code || "ERROR") + (er.text ? " · " + er.text : "")); e.code = er.code; throw e; }
+      return r;
+    }
+    function feats(r) { var f = r.result && r.result.featureCollection; return (r.status === "OK" && f && f.features) || []; }
+
+    /* ---- 도형 계산 ---- */
+    function rings(g) {
+      if (!g) return [];
+      if (g.type === "Polygon") return [g.coordinates];
+      if (g.type === "MultiPolygon") return g.coordinates;
+      return [];
+    }
+    function areaOf(polys) {
+      var sum = 0;
+      polys.forEach(function (pg) {
+        pg.forEach(function (ring, ri) {
+          if (!ring.length) return;
+          var lat0 = ring[0][1] * Math.PI / 180, kx = 6371008.8 * Math.cos(lat0) * Math.PI / 180, ky = 6371008.8 * Math.PI / 180, a = 0;
+          for (var i = 0; i < ring.length - 1; i++) a += (ring[i][0] * kx) * (ring[i + 1][1] * ky) - (ring[i + 1][0] * kx) * (ring[i][1] * ky);
+          a = Math.abs(a) / 2; sum += ri === 0 ? a : -a;
+        });
+      });
+      return Math.round(sum);
+    }
+    function filterOf(polys) {
+      if (!polys.length) return null;
+      var ring = polys[0][0], r5 = function (n) { return Math.round(n * 1e6) / 1e6; };
+      if (ring.length <= 40) return { f: "POLYGON((" + ring.map(function (c) { return r5(c[0]) + " " + r5(c[1]); }).join(",") + "))", approx: false };
+      var xs = ring.map(function (c) { return c[0]; }), ys = ring.map(function (c) { return c[1]; });
+      return { f: "BOX(" + [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)].map(r5).join(",") + ")", approx: true };
+    }
+
+    /* ---- 한 필지 조회 ---- */
+    function pool(tasks, limit) {
+      var i = 0, out = new Array(tasks.length);
+      function next() { if (i >= tasks.length) return Promise.resolve(); var k = i++; return tasks[k]().then(function (v) { out[k] = v; }).then(next); }
+      var ws = []; for (var w = 0; w < Math.min(limit, tasks.length); w++) ws.push(next());
+      return Promise.all(ws).then(function () { return out; });
+    }
+    function search(q) {
+      return call("search", { service: "search", request: "search", version: "2.0", crs: "EPSG:4326", size: 5, page: 1, query: q, type: "ADDRESS", category: "PARCEL" })
+        .then(function (d) {
+          var r = check(d), items = (r.result && r.result.items) || [];
+          return items.map(function (it) { return { pnu: it.id, addr: (it.address && (it.address.parcel || it.address.road)) || q }; });
+        });
+    }
+    function review(p) {
+      var c = p.cands[p.sel], out = { q: p.q, addr: c.addr, miss: 0, hits: [], err: "" };
+      return call("data", { service: "data", request: "GetFeature", version: "2.0", data: "LP_PA_CBND_BUBUN", attrFilter: "pnu:=:" + c.pnu, size: 1, crs: "EPSG:4326", geometry: "true", attribute: "true" })
+        .then(function (d) {
+          var f = feats(check(d))[0];
+          if (!f) { out.err = "지적도에서 이 필지를 찾지 못했습니다"; return out; }
+          var pr = f.properties || {}, polys = rings(f.geometry), flt = filterOf(polys);
+          var jb = String(pr.jibun || ""), mk = /([가-힣])$/.exec(jb);
+          out.jimok = mk ? (JIMOK[mk[1]] || mk[1]) : "-"; out.area = polys.length ? areaOf(polys) : null;
+          out.jiga = pr.jiga ? Number(pr.jiga) : null; out.jigaYear = pr.gosi_year || "";
+          if (!flt) { out.err = "필지 도형을 받지 못해 규제 구역은 조회하지 못했습니다"; return out; }
+          out.approx = flt.approx;
+          return pool(L.map(function (ly) {
+            return function () {
+              return call("data", { service: "data", request: "GetFeature", version: "2.0", data: ly.id, geomFilter: flt.f, size: ly.n, crs: "EPSG:4326", geometry: "false", attribute: "true" })
+                .then(function (dd) { var fs = feats(check(dd)); if (fs.length) out.hits.push({ ly: ly, props: fs.map(function (x) { return x.properties || {}; }) }); })
+                .catch(function (e) { if (e && FATAL[e.code]) throw e; out.miss++; (out.fail = out.fail || []).push(ly.name); });
+            };
+          }), 6).then(function () { return out; });
+        });
+    }
+
+    /* ---- 입력 목록 ---- */
+    var items = recall().map(function (q) { return { q: q, cands: null, sel: 0, note: "" }; });
+    var results = [], running = false;
+    function saveList() { store(items.map(function (x) { return x.q; })); }
+    function renderList() {
+      $list.textContent = "";
+      items.forEach(function (it, i) {
+        var li = el("li", "p4-it");
+        li.appendChild(el("span", "n", String(i + 1)));
+        li.appendChild(el("span", "q", it.q));
+        if (it.cands && it.cands.length > 1) {
+          var sl = el("select", "p4-sel"); sl.setAttribute("aria-label", "후보 선택");
+          it.cands.forEach(function (c, k) { var o = el("option", "", c.addr); o.value = k; sl.appendChild(o); });
+          sl.value = it.sel; sl.addEventListener("change", function () { it.sel = +sl.value; });
+          li.appendChild(sl);
+        } else if (it.cands && it.cands.length === 1) li.appendChild(el("span", "ok", "→ " + it.cands[0].addr));
+        if (it.note) li.appendChild(el("span", "bad", it.note));
+        var x = el("button", "p4-x", "✕"); x.type = "button"; x.setAttribute("aria-label", "삭제");
+        x.addEventListener("click", function () { items.splice(i, 1); saveList(); renderList(); });
+        li.appendChild(x); $list.appendChild(li);
+      });
+      $run.disabled = running || !items.length;
+    }
+    function addLines(txt) {
+      var n = 0;
+      String(txt).split(/\r?\n/).forEach(function (s) {
+        s = s.replace(/\s+/g, " ").trim().slice(0, 100);
+        if (s && items.length < 100 && !items.some(function (x) { return x.q === s; })) { items.push({ q: s, cands: null, sel: 0, note: "" }); n++; }
+      });
+      if (n) { saveList(); renderList(); }
+    }
+    function addFromInput() { addLines($q.value); $q.value = ""; $q.focus(); }
+    document.getElementById("p4-add").addEventListener("click", addFromInput);
+    $q.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); addFromInput(); } });
+    $q.addEventListener("paste", function (e) {
+      var t = (e.clipboardData || window.clipboardData).getData("text");
+      if (/\n/.test(t.trim())) { e.preventDefault(); addLines(t); }
+    });
+    document.getElementById("p4-clear").addEventListener("click", function () { items = []; results = []; saveList(); renderList(); renderTable(); $prog.textContent = ""; });
+
+    /* ---- 표 ---- */
+    var GROUPS = [["dist", "zone", "용도지역·지구"], ["farm", "농림·산지"], ["env", "환경·보호"], ["heri", "국가유산"], ["risk", "재해·기타"]];
+    var LINKS = [["토지이음 (토지이용계획)", "https://www.eum.go.kr/"], ["국토환경성평가지도 (생태·환경)", "https://webgis.neins.go.kr/"], ["국가유산공간정보서비스", "https://gis-heritage.go.kr/"],
+                 ["정부24 (토지대장·소유 확인)", "https://www.gov.kr/"], ["인터넷등기소 (등기부)", "https://www.iros.go.kr/"], ["디스코 (소유자 성격)", "https://www.disco.re/"]];
+    function won(n) { return n == null || isNaN(n) ? "-" : n.toLocaleString("ko-KR"); }
+    function nameOf(h) {
+      if (h.ly.g === "zone") { var u = []; h.props.forEach(function (p) { if (p.uname && u.indexOf(p.uname) < 0) u.push(p.uname); }); return u.length ? u.join(", ") : h.ly.name; }
+      return h.ly.name;
+    }
+    function cell(r, gs, label) {
+      var td = el("td", "p4-c"); td.setAttribute("data-label", label);
+      var hs = r.hits.filter(function (h) { return gs.indexOf(h.ly.g) >= 0; });
+      hs.sort(function (a, b) { return L.indexOf(a.ly) - L.indexOf(b.ly); });
+      hs.forEach(function (h) { var c = el("span", "lchip " + h.ly.g, nameOf(h)); td.appendChild(c); });
+      var miss = (r.fail || []).filter(function (n) { return L.some(function (l) { return l.name === n && gs.indexOf(l.g) >= 0; }); });
+      if (miss.length) { var w = el("span", "lchip fail", "확인 못함 " + miss.length); w.title = miss.join(", "); td.appendChild(w); }
+      if (!hs.length && !miss.length) td.appendChild(el("span", "dash", r.err ? "-" : "해당 없음"));
+      return td;
+    }
+    function renderTable() {
+      $tb.textContent = ""; $res.hidden = !results.length; $csv.hidden = !results.length;
+      results.forEach(function (r, i) {
+        var tr = el("tr", "click");
+        var a = el("td", "t"); a.appendChild(el("div", "", r.addr)); if (r.err) a.appendChild(el("div", "sub bad", r.err));
+        if (r.approx) a.appendChild(el("div", "sub", "도형이 복잡해 사각 범위로 조회(실제보다 넓게 잡힐 수 있음)"));
+        tr.appendChild(a);
+        var d1 = el("td", "p4-c", r.jimok || "-"); d1.setAttribute("data-label", "지목"); tr.appendChild(d1);
+        var d2 = el("td", "p4-c", r.area != null ? won(r.area) + "㎡" : "-"); d2.setAttribute("data-label", "면적"); tr.appendChild(d2);
+        var d3 = el("td", "p4-c", r.jiga ? won(r.jiga) + "원" : "-"); d3.setAttribute("data-label", "공시지가"); tr.appendChild(d3);
+        if (!r.err) { tr.appendChild(cell(r, ["zone", "dist"], "용도지역·지구")); tr.appendChild(cell(r, ["farm"], "농림·산지")); tr.appendChild(cell(r, ["env"], "환경·보호")); tr.appendChild(cell(r, ["heri"], "국가유산")); tr.appendChild(cell(r, ["risk"], "재해·기타")); }
+        else { var e = el("td", "", ""); e.colSpan = 5; tr.appendChild(e); }
+        $tb.appendChild(tr);
+        var xr = el("tr", "p4-xr"); xr.hidden = true; var xd = el("td", ""); xd.colSpan = 9;
+        var box = el("div", "p4-more");
+        box.appendChild(el("div", "h", "해당 구역의 세부 속성"));
+        if (!r.hits.length) box.appendChild(el("div", "sm", "해당하는 구역이 없습니다."));
+        r.hits.forEach(function (h) {
+          var line = el("div", "kvl"); line.appendChild(el("b", "", h.ly.name));
+          var p0 = h.props[0] || {}, parts = Object.keys(p0).filter(function (k) { return p0[k] !== "" && p0[k] != null && typeof p0[k] !== "object"; }).slice(0, 10).map(function (k) { return k + ": " + p0[k]; });
+          line.appendChild(document.createTextNode(" " + parts.join(" · ")));
+          box.appendChild(line);
+        });
+        box.appendChild(el("div", "h", "여기서 확인할 수 없는 것 — 아래에서 직접 확인"));
+        var lk = el("div", "lnks");
+        var cp = el("button", "btn", "주소 복사"); cp.type = "button";
+        cp.addEventListener("click", function () { try { navigator.clipboard.writeText(r.addr); cp.textContent = "복사됨 ✓"; } catch (e) { cp.textContent = "복사 불가"; } });
+        lk.appendChild(cp);
+        LINKS.forEach(function (x) { var a2 = el("a", "btn", x[0] + " ↗"); a2.href = x[1]; a2.target = "_blank"; a2.rel = "noopener"; lk.appendChild(a2); });
+        box.appendChild(lk);
+        xd.appendChild(box); xr.appendChild(xd); $tb.appendChild(xr);
+        tr.addEventListener("click", function () { xr.hidden = !xr.hidden; });
+      });
+    }
+
+    /* ---- 검토시작 ---- */
+    function fail(e) { var m = (e && e.message) || "오류"; if (e && /INCORRECT_KEY/.test(e.code || "")) m += " — 인증키를 발급받을 때 입력한 주소와 vworld-config.js의 domain 값이 같은지 확인해 주세요."; return m; }
+    function runAll() {
+      if (running || !items.length) return;
+      running = true; results = []; renderTable(); renderList(); var done = 0, stop = false;
+      $prog.textContent = "0 / " + items.length + " 조회 중…";
+      var chain = Promise.resolve();
+      items.forEach(function (it) {
+        chain = chain.then(function () {
+          if (stop) return;
+          var pre = it.cands ? Promise.resolve(it.cands) : search(it.q).then(function (c) { it.cands = c; return c; });
+          return pre.then(function (c) {
+            it.note = "";
+            if (!c.length) { it.note = "주소를 찾지 못했습니다"; results.push({ q: it.q, addr: it.q, hits: [], err: "주소를 찾지 못했습니다 — 읍·면·동·리와 지번을 함께 적어 주세요" }); return; }
+            renderList();
+            return review(it).then(function (r) { results.push(r); });
+          }).catch(function (e) {
+            if (e && FATAL[e.code]) { stop = true; $prog.textContent = "중단: " + fail(e); return; }
+            results.push({ q: it.q, addr: it.q, hits: [], err: "조회 실패: " + fail(e) });
+          }).then(function () { done++; if (!stop) $prog.textContent = done + " / " + items.length + " 조회 중…"; renderTable(); });
+        });
+      });
+      chain.then(function () { running = false; renderList(); if (!stop) $prog.textContent = "완료 · " + results.length + "건 (화면을 닫으면 결과는 지워집니다)"; });
+    }
+    $run.addEventListener("click", runAll);
+
+    /* ---- CSV ---- */
+    $csv.addEventListener("click", function () {
+      var head = ["입력", "지번주소", "지목", "면적(㎡)", "공시지가(원/㎡)", "용도지역·지구", "농림·산지", "환경·보호", "국가유산", "재해·기타", "비고"];
+      var rows = results.map(function (r) {
+        var g = function (gs) { return r.hits.filter(function (h) { return gs.indexOf(h.ly.g) >= 0; }).map(nameOf).join(" / "); };
+        return [r.q, r.addr, r.jimok || "", r.area != null ? r.area : "", r.jiga || "", g(["zone", "dist"]), g(["farm"]), g(["env"]), g(["heri"]), g(["risk"]), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
+      });
+      var csv = "﻿" + [head].concat(rows).map(function (a) { return a.map(function (v) { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
+      var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      a.download = "토지검토_" + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
+    });
+
+    /* ---- 샘플(미리보기)용 가짜 응답 ---- */
+    function hash(s) { var h = 7; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+    function mock(op, p) {
+      if (op === "search") {
+        var h = hash(p.query), base = "44230" + String(25000000 + h % 999999).slice(0, 5) + "1" + String(1000 + h % 8999).slice(0, 4) + "0000";
+        var ok = !/없음/.test(p.query);
+        return { response: { status: ok ? "OK" : "NOT_FOUND", result: ok ? { items: [{ id: base.slice(0, 19), address: { parcel: "충청남도 계룡시 두마면 " + p.query.replace(/^.*?\s(?=\S+$)/, "") }, point: { x: "127.2", y: "36.3" } }] } : undefined } };
+      }
+      var pnu = (/pnu:=:(\d+)/.exec(p.attrFilter || "") || [])[1] || "x", h2 = hash(pnu + p.data);
+      if (p.data === "LP_PA_CBND_BUBUN") {
+        var x0 = 127.2 + (hash(pnu) % 500) / 10000, y0 = 36.3 + (hash(pnu + "y") % 500) / 10000, dx = 0.0004, dy = 0.0003;
+        return { response: { status: "OK", result: { featureCollection: { features: [{ properties: { pnu: pnu, jibun: (hash(pnu) % 900 + 1) + "-" + (hash(pnu) % 9 + 1) + ["전", "답", "임", "대"][hash(pnu) % 4], gosi_year: "2025", jiga: String(8000 + hash(pnu) % 90000) }, geometry: { type: "Polygon", coordinates: [[[x0, y0], [x0 + dx, y0], [x0 + dx, y0 + dy], [x0, y0 + dy], [x0, y0]]] } }] } } } };
+      }
+      var hit = /UQ11[1-4]/.test(p.data) ? /UQ113|UQ112/.test(p.data) && h2 % 2 === 0 : h2 % 5 === 0;
+      return { response: { status: hit ? "OK" : "NOT_FOUND", result: hit ? { featureCollection: { features: [{ properties: { uname: /UQ113/.test(p.data) ? "농림지역" : "계획관리지역", dyear: "2025" } }] } } : undefined } };
+    }
+    renderList();
   })();
 })();
 </script>
