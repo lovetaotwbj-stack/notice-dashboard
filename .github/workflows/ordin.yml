@@ -36,7 +36,7 @@ jobs:
           python-version: "3.12"
 
       - name: 라이브러리 설치
-        run: pip install requests beautifulsoup4 cryptography
+        run: pip install requests beautifulsoup4 cryptography olefile
 
       - name: 조례 수집
         id: collect
@@ -46,6 +46,7 @@ jobs:
           LAW_OC: ${{ secrets.LAW_OC }}
           KEYWORDS: "도시계획,군계획"
           INSECURE_SSL: "N"
+          MAX_SOLAR_FILES: "700"
 
       - name: 변경된 데이터 저장
         if: ${{ !cancelled() }}
