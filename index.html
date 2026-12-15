@@ -207,14 +207,14 @@
   <section class="panel wide" aria-labelledby="p4-title">
     <div class="panel-head">
       <h2 id="p4-title">토지 검토 · 지번별 규제 조회</h2>
-      <div class="meta">V-World 실시간 조회 · 조회 결과는 저장되지 않고 화면에만 표시됩니다 (입력한 주소 글자만 이 브라우저에 기억)</div>
+      <div class="meta">지번 또는 도로명 주소 · V-World 실시간 조회 · 조회 결과는 저장되지 않고 화면에만 표시됩니다 (입력한 주소 글자만 이 브라우저에 기억)</div>
     </div>
     <div class="p4-body">
       <div class="p4-setup" id="p4-setup" hidden>
         <b>처음 한 번 설정이 필요합니다.</b> V-World 인증키를 <code>vworld-config.js</code> 파일에 넣어 주세요. (자세한 방법은 안내 문서 참고)
       </div>
       <div class="p4-addrow">
-        <input id="p4-q" type="text" maxlength="100" autocomplete="off" placeholder="지번 주소 입력 후 Enter (예: 충남 예산군 고덕면 몽곡리 505) · 추가해도 글자가 남으니 뒤의 지번만 고쳐 다시 추가하세요" aria-label="지번 주소">
+        <input id="p4-q" type="text" maxlength="100" autocomplete="off" placeholder="주소 입력 후 Enter (예: 서울시 용산구 한강대로 366) · 추가해도 글자가 남으니 뒤의 번호만 고쳐 다시 추가하세요" aria-label="지번 주소">
         <button class="btn" id="p4-add" type="button">추가</button>
       </div>
       <ul class="p4-list" id="p4-list"></ul>
@@ -226,7 +226,7 @@
       </div>
       <div class="scroll p4-res" id="p4-res" hidden>
         <table class="tbl p4-tbl">
-          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적</th><th scope="col">공시지가</th><th scope="col">용도지역·지구</th><th scope="col">농림·산지</th><th scope="col">환경·보호</th><th scope="col">국가유산</th><th scope="col">재해·기타</th></tr></thead>
+          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적(도형계산·참고)</th><th scope="col">공시지가</th><th scope="col">용도지역·지구</th><th scope="col">다른 법령 등에 따른 지역·지구 등</th></tr></thead>
           <tbody id="p4-tb"></tbody>
         </table>
         <div class="sm p4-note">행을 누르면 세부 속성과 외부 확인 링크가 열립니다. 면적은 도형으로 계산한 값이라 지적공부와 다를 수 있습니다. 소유자·근저당·생태자연도는 이 화면에서 확인할 수 없어 외부 링크로 안내합니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요.</div>
@@ -1163,15 +1163,22 @@
       return Promise.all(ws).then(function () { return out; });
     }
     function search(q) {
-      return call("search", { service: "search", request: "search", version: "2.0", crs: "EPSG:4326", size: 5, page: 1, query: q, type: "ADDRESS", category: "PARCEL" })
-        .then(function (d) {
-          var r = check(d), items = (r.result && r.result.items) || [];
-          return items.map(function (it) { return { pnu: it.id, addr: (it.address && (it.address.parcel || it.address.road)) || q }; });
-        });
+      function one(cat) {
+        return call("search", { service: "search", request: "search", version: "2.0", crs: "EPSG:4326", size: 5, page: 1, query: q, type: "ADDRESS", category: cat })
+          .then(function (d) {
+            var r = check(d), items = (r.result && r.result.items) || [];
+            return items.map(function (it) {
+              var pt = it.point || {};
+              return { pnu: cat === "PARCEL" ? it.id : "", x: pt.x, y: pt.y, addr: (it.address && (it.address.parcel || it.address.road)) || q };
+            });
+          });
+      }
+      return one("PARCEL").then(function (c) { return c.length ? c : one("ROAD"); });   // 지번으로 못 찾으면 도로명 주소로 다시 찾는다
     }
     function review(p) {
       var c = p.cands[p.sel], out = { q: p.q, addr: c.addr, miss: 0, hits: [], err: "" };
-      return call("data", { service: "data", request: "GetFeature", version: "2.0", data: "LP_PA_CBND_BUBUN", attrFilter: "pnu:=:" + c.pnu, size: 1, crs: "EPSG:4326", geometry: "true", attribute: "true" })
+      var q0 = { service: "data", request: "GetFeature", version: "2.0", data: "LP_PA_CBND_BUBUN", size: 1, crs: "EPSG:4326", geometry: "true", attribute: "true" }; if (c.pnu) q0.attrFilter = "pnu:=:" + c.pnu; else q0.geomFilter = "POINT(" + c.x + " " + c.y + ")";
+      return call("data", q0)
         .then(function (d) {
           var f = feats(check(d))[0];
           if (!f) { out.err = "지적도에서 이 필지를 찾지 못했습니다"; return out; }
@@ -1260,19 +1267,11 @@
         var d1 = el("td", "p4-c", r.jimok || "-"); d1.setAttribute("data-label", "지목"); tr.appendChild(d1);
         var d2 = el("td", "p4-c", r.area != null ? won(r.area) + "㎡" : "-"); d2.setAttribute("data-label", "면적"); tr.appendChild(d2);
         var d3 = el("td", "p4-c", r.jiga ? won(r.jiga) + "원" : "-"); d3.setAttribute("data-label", "공시지가"); tr.appendChild(d3);
-        if (!r.err) { tr.appendChild(cell(r, ["zone", "dist"], "용도지역·지구")); tr.appendChild(cell(r, ["farm"], "농림·산지")); tr.appendChild(cell(r, ["env"], "환경·보호")); tr.appendChild(cell(r, ["heri"], "국가유산")); tr.appendChild(cell(r, ["risk"], "재해·기타")); }
-        else { var e = el("td", "", ""); e.colSpan = 5; tr.appendChild(e); }
+        if (!r.err) { tr.appendChild(cell(r, ["zone", "dist"], "용도지역·지구")); tr.appendChild(cell(r, ["farm", "env", "heri", "risk"], "다른 법령 등에 따른 지역·지구 등")); }
+        else { var e = el("td", "", ""); e.colSpan = 2; tr.appendChild(e); }
         $tb.appendChild(tr);
-        var xr = el("tr", "p4-xr"); xr.hidden = true; var xd = el("td", ""); xd.colSpan = 9;
+        var xr = el("tr", "p4-xr"); xr.hidden = true; var xd = el("td", ""); xd.colSpan = 6;
         var box = el("div", "p4-more");
-        box.appendChild(el("div", "h", "해당 구역의 세부 속성"));
-        if (!r.hits.length) box.appendChild(el("div", "sm", "해당하는 구역이 없습니다."));
-        r.hits.forEach(function (h) {
-          var line = el("div", "kvl"); line.appendChild(el("b", "", h.ly.name));
-          var p0 = h.props[0] || {}, parts = Object.keys(p0).filter(function (k) { return p0[k] !== "" && p0[k] != null && typeof p0[k] !== "object"; }).slice(0, 10).map(function (k) { return k + ": " + p0[k]; });
-          line.appendChild(document.createTextNode(" " + parts.join(" · ")));
-          box.appendChild(line);
-        });
         box.appendChild(el("div", "h", "여기서 확인할 수 없는 것 — 아래에서 직접 확인"));
         var lk = el("div", "lnks");
         var cp = el("button", "btn", "주소 복사"); cp.type = "button";
@@ -1298,7 +1297,7 @@
           var pre = it.cands ? Promise.resolve(it.cands) : search(it.q).then(function (c) { it.cands = c; return c; });
           return pre.then(function (c) {
             it.note = "";
-            if (!c.length) { it.note = "주소를 찾지 못했습니다"; results.push({ q: it.q, addr: it.q, hits: [], err: "주소를 찾지 못했습니다 — 읍·면·동·리와 지번을 함께 적어 주세요" }); return; }
+            if (!c.length) { it.note = "주소를 찾지 못했습니다"; results.push({ q: it.q, addr: it.q, hits: [], err: "주소를 찾지 못했습니다 — 시·군·구부터 읍·면·동·리와 번지(또는 도로명과 번호)를 함께 적어 주세요" }); return; }
             renderList();
             return review(it).then(function (r) { results.push(r); });
           }).catch(function (e) {
@@ -1313,10 +1312,10 @@
 
     /* ---- CSV ---- */
     $csv.addEventListener("click", function () {
-      var head = ["입력", "지번주소", "지목", "면적(㎡)", "공시지가(원/㎡)", "용도지역·지구", "농림·산지", "환경·보호", "국가유산", "재해·기타", "비고"];
+      var head = ["입력", "지번주소", "지목", "면적(㎡·도형계산 참고)", "공시지가(원/㎡)", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "비고"];
       var rows = results.map(function (r) {
         var g = function (gs) { return r.hits.filter(function (h) { return gs.indexOf(h.ly.g) >= 0; }).map(nameOf).join(" / "); };
-        return [r.q, r.addr, r.jimok || "", r.area != null ? r.area : "", r.jiga || "", g(["zone", "dist"]), g(["farm"]), g(["env"]), g(["heri"]), g(["risk"]), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
+        return [r.q, r.addr, r.jimok || "", r.area != null ? r.area : "", r.jiga || "", g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
       });
       var csv = "﻿" + [head].concat(rows).map(function (a) { return a.map(function (v) { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
       var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
