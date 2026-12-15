@@ -10,8 +10,9 @@ import zlib
 import zipfile
 import xml.etree.ElementTree as ET
 
-# ① 기준이 되는 말: 이 말이 들어 있는 규정만 '태양광 관련 규정'으로 봅니다.
-ANCHOR = re.compile(r"태양광|발전\s*시설|신\s*[·ㆍ‧・.,]?\s*재생\s*에너지")
+# ① 1차 키워드: 이 말이 들어 있는 조문(별표는 해당 항목)만 '태양광 관련 규정'으로 봅니다.
+LAWV = 2                                 # 조례 본문 발췌 방식 버전 (바꾸면 본문 쪽만 다시 만든다. 별표 파일은 다시 받지 않는다)
+ANCHOR = re.compile(r"태양광|발전\s*시설")
 # ② 함께 보여 줄 만한 말: ①이 있는 규정 안에서만 눈에 띄게 표시합니다.
 EXTRA = re.compile(r"이격\s*거리|경사도|주거\s*밀집\s*지역|자연\s*취락\s*지구|관광")
 HILITE = re.compile(ANCHOR.pattern + "|" + EXTRA.pattern)
@@ -273,11 +274,15 @@ def law_groups(blocks):
         text = a["ref"] + "\n" + "\n".join(a["lines"])
         if not ANCHOR.search(text):
             continue
-        whole = bool(ANCHOR.search(a["ref"]))
-        groups = pick_groups(a["lines"], whole=whole)
-        groups = clean_groups(groups)
-        if groups:
-            out.append({"ref": a["ref"], "groups": groups})
+        # 1차 키워드가 확인된 조문은 그 조문 전체를 담아 둔다. (화면에서 2차 조건: 이격·거리 숫자가 있는 조항만 골라 보여 준다)
+        lines, total = [], 0
+        for l in a["lines"]:
+            total += len(l)
+            if total > MAX_GROUP_CHARS or len(lines) >= MAX_GROUP_LINES:
+                lines.append("…(이하 생략: 원문에서 확인해 주세요)")
+                break
+            lines.append(l)
+        out.append({"ref": a["ref"], "groups": [{"lines": lines}]})
     return out
 
 
