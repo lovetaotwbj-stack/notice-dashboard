@@ -25,6 +25,7 @@ from bs4 import BeautifulSoup
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fetch_minwon as fm          # 보안 연결 보조(중간 인증서 보완, TLS 1.2 보조)를 그대로 쓴다
+import solar
 
 BASE = os.environ.get("LAW_BASE", "https://www.law.go.kr")
 SEARCH_URL = BASE + "/DRF/lawSearch.do"
@@ -35,6 +36,8 @@ KEYWORDS = [k.strip() for k in os.environ.get("KEYWORDS", "도시계획,군계�
 DISPLAY = int(os.environ.get("DISPLAY", "100"))                  # 사이트 최대값 100
 MAX_PAGES = int(os.environ.get("MAX_PAGES", "40"))
 SLEEP = float(os.environ.get("SLEEP", "0.5"))
+MAX_SOLAR_FILES = int(os.environ.get("MAX_SOLAR_FILES", "700"))      # 한 번에 새로 내려받아 분석할 별표 파일 수 (나머지는 다음 수집 때)
+MAX_SOLAR_BYTES = int(os.environ.get("MAX_SOLAR_BYTES", str(12 * 1024 * 1024)))  # 이보다 큰 파일은 분석하지 않는다
 MAX_DETAIL = int(os.environ.get("MAX_DETAIL", "400"))            # 한 번에 본문을 새로 읽을 최대 조례 수
 DATA_DIR = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
 OUT_DIR = DATA_DIR / "ordin"
@@ -283,30 +286,10 @@ def safe_link(link):
     return link
 
 
-def probe_view(sess, rows):
-    """[시험] 별표 본문을 웹 글자(HTML/JSON)로 받을 수 있는지 확인만 한다. (저장하지 않음)"""
-    for r in rows[:3]:
-        bid = clean(r.get("별표일련번호"))
-        if not bid:
-            continue
-        print(f"   [시험] 별표 본문 조회: 종류 {clean(r.get('별표종류'))} / 이름 {clean(r.get('별표명'))[:40]}")
-        for typ in ("HTML", "JSON"):
-            try:
-                resp = api_get(sess, BASE + "/DRF/lawService.do", {"OC": OC, "target": "ordinbyl", "ID": bid, "type": typ})
-                raw = resp.content.decode("utf-8", errors="replace")
-                text = re.sub(r"\s+", " ", BeautifulSoup(raw, "html.parser").get_text(" ")) if typ == "HTML" else raw
-                print(f"     type={typ}: 형식 {resp.headers.get('Content-Type', '?')} / {len(resp.content)}바이트 / 시험 앞부분: {mask(text[:350])}")
-                if typ == "HTML":
-                    print(f"     HTML 안의 표 {raw.lower().count('<table')}개, 그림 {raw.lower().count('<img')}개")
-            except Exception as e:
-                print(f"     type={typ} 실패: {mask(e)}", file=sys.stderr)
-        time.sleep(SLEEP)
-
-
 def collect_byl(sess, items):
     """조례별 별표·서식 목록을 모은다. (파일 링크만. 실패해도 본문 수집에는 영향이 없다)"""
     want = {it["histNo"]: it["alrNo"] for it in items if it["histNo"]}
-    byl, seen_rows, probe, probes = {}, 0, None, {}
+    byl, seen_rows, probe = {}, 0, None
     for kw in KEYWORDS:
         page, total = 1, None
         while page <= MAX_PAGES:
@@ -325,10 +308,7 @@ def collect_byl(sess, items):
                     continue
                 if probe is None:
                     probe = r
-                kd_ = clean(r.get("별표종류"))
-                if kd_ not in probes and len(probes) < 3:
-                    probes[kd_] = r
-                ent = {"no": clean(r.get("별표번호")), "name": clean(r.get("별표명")), "kind": clean(r.get("별표종류")),
+                ent = {"id": clean(r.get("별표일련번호")), "no": clean(r.get("별표번호")), "name": clean(r.get("별표명")), "kind": clean(r.get("별표종류")),
                        "file": safe_link(r.get("별표서식파일링크"))}
                 lst = byl.setdefault(alr, [])
                 if ent not in lst:
@@ -348,23 +328,112 @@ def collect_byl(sess, items):
                       f"파일명 {r.headers.get('Content-Disposition', '-')[:80]}")
             except Exception as e:
                 print(f"   별표 파일 확인 실패: {mask(e)}", file=sys.stderr)
-    try:
-        probe_view(sess, list(probes.values()))
-    except Exception as e:  # 시험용이므로 실패해도 수집은 계속한다
-        print(f"   별표 본문 시험 실패: {mask(e)}", file=sys.stderr)
     for lst in byl.values():
         lst.sort(key=lambda x: (int(re.sub(r"\D", "", x["no"]) or 0), x["name"]))
     write_json(BYL_FILE, byl)
     return byl
 
-# ---------- 저장 ----------
-def load_previous():
-    if INDEX.exists():
+
+SOLAR_DIR = OUT_DIR / "solar"
+SV = 1                                   # 분석 방식을 바꾸면 올려서 전체를 다시 분석한다
+FORM_RE = re.compile(r"별지|제\s*\d+\s*호\s*서식|신청서|서약서|동의서|위임장|확인서|심의조서")
+MAX_TRIES = 3
+
+
+def _solar_path(alr):
+    return SOLAR_DIR / f"{alr}.json"
+
+
+def _load_solar(alr):
+    try:
+        return json.loads(_solar_path(alr).read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def build_solar(sess, items, byl):
+    """조례마다 본문·별표에서 '태양광 설치기준' 관련 조·항·호를 원문 그대로 뽑아 data/ordin/solar/<조례>.json 에 둔다.
+    별표 파일은 글자만 뽑고 바로 버린다(저장하지 않음). 조례가 개정되면(histNo가 바뀌면) 새로 분석하고, 사라진 조례의 자료는 지운다."""
+    SOLAR_DIR.mkdir(parents=True, exist_ok=True)
+    budget = MAX_SOLAR_FILES
+    done = pending = failed_files = 0
+    stop = False
+    streak = 0
+    for it in items:
+        alr = it["alrNo"]
+        old = _load_solar(alr)
+        fresh = old and old.get("v") == SV and old.get("histNo") == it["histNo"]
+        if fresh and not (old.get("unread") and old.get("tries", 1) < MAX_TRIES):
+            continue
         try:
-            return json.loads(INDEX.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            print("기존 index.json 을 읽지 못해 새로 시작합니다.", file=sys.stderr)
-    return {}
+            body = json.loads((OUT_DIR / f"{alr}.json").read_text(encoding="utf-8"))
+        except Exception:
+            pending += 1                    # 본문을 아직 못 읽었으면 다음 수집 때 함께 분석한다
+            continue
+        entries = [e for e in byl.get(alr, []) if e.get("file") and not FORM_RE.search(e.get("name") or "")]
+        prev = {e.get("id"): e for e in (old or {}).get("byl", [])} if (old and old.get("v") == SV and old.get("histNo") == it["histNo"]) else {}
+        need = [e for e in entries if not (prev.get(e.get("id")) or {}).get("ok")]
+        if stop or len(need) > budget:
+            pending += 1
+            continue
+        rows, unread = [], []
+        for e in entries:
+            pe = prev.get(e.get("id"))
+            if pe and pe.get("ok"):
+                rows.append(pe)
+                continue
+            row = {"id": e.get("id"), "name": e.get("name") or "", "file": e.get("file"), "ok": False, "groups": []}
+            try:
+                r = api_get(sess, e["file"], {})
+                budget -= 1
+                data = r.content
+                if len(data) > MAX_SOLAR_BYTES:
+                    raise ValueError("파일이 너무 큽니다")
+                groups, _n = solar.file_groups(data)
+                row["groups"], row["ok"] = groups, True
+                streak = 0
+            except ApiError as ex:
+                budget -= 1
+                streak += 1
+                failed_files += 1
+                print(f"    별표 파일 받기 실패({e.get('id')}): {mask(ex)}", file=sys.stderr)
+                if streak >= 5:
+                    print("별표 파일 받기가 연속 실패해 이번에는 여기서 멈춥니다. 다음 수집 때 이어서 분석합니다.", file=sys.stderr)
+                    stop = True
+            except Exception as ex:         # 한글 문서가 아니거나 읽을 수 없는 형식
+                failed_files += 1
+                row["ok"] = False
+                row["why"] = str(ex)[:80]
+            if not row["ok"]:
+                unread.append(row["name"])
+            rows.append(row)
+            time.sleep(SLEEP * 0.5)
+            if stop:
+                break
+        if stop and any(not r.get("ok") and not r.get("why") for r in rows):
+            pending += 1
+            continue
+        tries = (old.get("tries", 0) + 1) if (old and fresh and old.get("unread")) else 1
+        out = {"v": SV, "alrNo": alr, "histNo": it["histNo"], "readAt": time.strftime("%Y-%m-%d %H:%M"),
+               "law": solar.law_groups(body.get("blocks", [])),
+               "byl": [{"id": r["id"], "name": r["name"], "file": r["file"], "ok": r["ok"], "why": r.get("why"),
+                        "groups": r["groups"]} for r in rows],
+               "bylTotal": len(byl.get(alr, [])), "skipped": len(byl.get(alr, [])) - len(entries),
+               "unread": unread, "tries": tries}
+        write_json(_solar_path(alr), out)
+        done += 1
+    keep = {it["alrNo"] for it in items}
+    removed = 0
+    for p in SOLAR_DIR.glob("*.json"):
+        if p.stem not in keep:
+            p.unlink()
+            removed += 1
+    for it in items:
+        sol = _load_solar(it["alrNo"])
+        if sol:
+            it["solar"] = 1 if (sol.get("law") or any(r.get("groups") for r in sol.get("byl", []))) else 0
+    print(f"태양광 규정 분석: 새로 분석 {done}건, 대기 {pending}건, 읽지 못한 별표 {failed_files}건, 정리 {removed}건")
+
 
 
 def write_json(path, obj):
@@ -463,9 +532,14 @@ def main():
     print(f"조례 본문: 새로 읽음 {got}건, 읽지 못함 {bad}건, 남은 대기 {pending}건")
 
     try:
-        collect_byl(sess, items)
+        byl = collect_byl(sess, items)
     except Exception as e:                      # 별표 수집이 실패해도 조례 본문 저장은 그대로 진행
+        byl = None
         print(f"::warning title=별표 수집 실패::{mask(e)}")
+    try:
+        build_solar(sess, items, byl or {})
+    except Exception as e:
+        print(f"::warning title=태양광 규정 분석 실패::{mask(e)}")
 
     keep = {it["alrNo"] for it in items} | {"_byl"}
     for p in OUT_DIR.glob("*.json"):
