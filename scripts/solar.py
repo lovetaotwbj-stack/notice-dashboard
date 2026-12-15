@@ -1,0 +1,287 @@
+"""조례 본문과 별표(hwp·hwpx)에서 '태양광 설치기준'과 관련된 조·항·호를 원문 그대로 뽑아 내는 도구.
+
+- 요약하지 않습니다. 글 속에 태양광 관련 말이 들어 있는 부분(과 그 아래 세부 항목)만 그대로 가져옵니다.
+- 별표 파일은 글자만 뽑고 파일은 저장하지 않습니다. (저장소 용량을 쓰지 않기 위해서입니다)
+"""
+import io
+import re
+import struct
+import zlib
+import zipfile
+import xml.etree.ElementTree as ET
+
+# ① 기준이 되는 말: 이 말이 들어 있는 규정만 '태양광 관련 규정'으로 봅니다.
+ANCHOR = re.compile(r"태양광|발전\s*시설|신\s*[·ㆍ‧・.,]?\s*재생\s*에너지")
+# ② 함께 보여 줄 만한 말: ①이 있는 규정 안에서만 눈에 띄게 표시합니다.
+EXTRA = re.compile(r"이격\s*거리|경사도|주거\s*밀집\s*지역|자연\s*취락\s*지구|관광")
+HILITE = re.compile(ANCHOR.pattern + "|" + EXTRA.pattern)
+
+# 줄 앞의 번호 모양으로 '항·호·목'의 깊이를 가늠합니다. 숫자가 작을수록 큰 항목입니다.
+LEVELS = [
+    (re.compile(r"^[①-⑳㉑-㉟]"), 1),
+    (re.compile(r"^\d+(?:\s*의\s*\d+)?\s*\.(?!\d)"), 2),
+    (re.compile(r"^[가-힣]\s*\."), 3),
+    (re.compile(r"^\d+(?:\s*의\s*\d+)?\s*\)"), 4),
+    (re.compile(r"^[가-힣]\s*\)"), 5),
+    (re.compile(r"^\(\s*\d+\s*\)"), 6),
+    (re.compile(r"^\(\s*[가-힣]\s*\)"), 7),
+    (re.compile(r"^[㉠-㉻]"), 8),
+]
+MAX_GROUP_LINES = 45
+MAX_GROUP_CHARS = 3500
+MAX_TOTAL_CHARS = 24000
+
+
+def level_of(line):
+    s = line.strip()
+    for rx, lv in LEVELS:
+        if rx.match(s):
+            return lv
+    return None
+
+
+# ---------------------------------------------------------------- 글자 뽑기
+_EXT = set([1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+
+
+def _hwp_para_text(rec):
+    out = []
+    i, n = 0, len(rec) // 2 * 2
+    while i < n:
+        ch = rec[i] | (rec[i + 1] << 8)
+        if ch >= 32:
+            out.append(chr(ch))
+            i += 2
+            continue
+        if ch in _EXT:                      # 표·그림·탭 같은 자리 표시는 16바이트
+            if ch == 9:
+                out.append(" ")
+            i += 16
+            continue
+        if ch == 10:
+            out.append("\n")
+        elif ch in (24, 30, 31):
+            out.append("-" if ch == 24 else " ")
+        i += 2
+    return "".join(out)
+
+
+def hwp_lines(data):
+    """구형 hwp(5.x) 파일에서 문단별 글자를 뽑는다."""
+    import olefile
+    ole = olefile.OleFileIO(io.BytesIO(data))
+    hdr = ole.openstream("FileHeader").read()
+    flags = struct.unpack("<I", hdr[36:40])[0]
+    if flags & 2 or flags & 4:
+        raise ValueError("암호가 걸렸거나 배포용 문서입니다")
+    compressed = bool(flags & 1)
+    secs = sorted((e for e in ole.listdir() if len(e) == 2 and e[0] == "BodyText" and re.match(r"Section\d+$", e[1])),
+                  key=lambda e: int(e[1][7:]))
+    lines = []
+    for e in secs:
+        raw = ole.openstream("/".join(e)).read()
+        if compressed:
+            raw = zlib.decompress(raw, -15)
+        i = 0
+        while i + 4 <= len(raw):
+            h = struct.unpack_from("<I", raw, i)[0]
+            i += 4
+            tag, size = h & 0x3FF, h >> 20
+            if size == 0xFFF:
+                size = struct.unpack_from("<I", raw, i)[0]
+                i += 4
+            rec = raw[i:i + size]
+            i += size
+            if tag == 67:                   # 문단 글자
+                for part in _hwp_para_text(rec).split("\n"):
+                    part = part.strip()
+                    if part:
+                        lines.append(part)
+    return lines
+
+
+def _local(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def hwpx_lines(data):
+    """hwpx(zip+xml) 파일에서 문단별 글자를 뽑는다."""
+    zf = zipfile.ZipFile(io.BytesIO(data))
+    names = sorted((n for n in zf.namelist() if re.match(r"Contents/section\d+\.xml$", n)),
+                   key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+    lines = []
+
+    def para(p):
+        own = []
+
+        def flush():
+            s = re.sub(r"\s+", " ", "".join(own)).strip()
+            own.clear()
+            if s:
+                lines.append(s)
+
+        for run in p:
+            if _local(run.tag) != "run":
+                continue
+            for c in run:
+                t = _local(c.tag)
+                if t == "t":
+                    own.append("".join(c.itertext()))
+                elif t in ("tab", "lineBreak"):
+                    own.append(" ")
+                elif t == "tbl":
+                    flush()
+                    for tr in c:
+                        if _local(tr.tag) != "tr":
+                            continue
+                        for tc in tr:
+                            if _local(tc.tag) != "tc":
+                                continue
+                            for sl in tc:
+                                if _local(sl.tag) == "subList":
+                                    for pp in sl:
+                                        if _local(pp.tag) == "p":
+                                            para(pp)
+        flush()
+
+    for n in names:
+        root = ET.fromstring(zf.read(n))
+        for p in root:
+            if _local(p.tag) == "p":
+                para(p)
+    return lines
+
+
+def file_lines(data):
+    if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        return hwp_lines(data)
+    if data[:4] == b"PK\x03\x04":
+        return hwpx_lines(data)
+    raise ValueError("한글 문서가 아닙니다")
+
+
+# ---------------------------------------------------------------- 태양광 관련 규정 고르기
+def pick_groups(lines, whole=False):
+    """줄 목록에서 태양광 관련 규정 묶음을 고른다.
+    - 기준이 되는 말(ANCHOR)이 든 줄과, 그 줄에 딸린 아래 항목(더 깊은 번호)까지를 한 묶음으로 가져온다.
+    - whole=True(제목 자체가 태양광 관련)이면 전체를 가져온다."""
+    n = len(lines)
+    if whole:
+        take = list(range(n))
+        return [_group(lines, take, None)] if take else []
+    used = [False] * n
+    groups = []
+    for i in range(n):
+        if used[i] or not ANCHOR.search(lines[i]):
+            continue
+        lv = level_of(lines[i])
+        base = lv
+        if base is None:                    # 번호 없는 줄이면 위쪽에서 가장 가까운 번호 줄을 기준으로 삼는다
+            k = i - 1
+            while k >= 0 and level_of(lines[k]) is None:
+                k -= 1
+            base = level_of(lines[k]) if k >= 0 else 1
+        take = [i]
+        j = i + 1
+        while j < n and len(take) < MAX_GROUP_LINES:
+            lj = level_of(lines[j])
+            if lj is not None and lj <= base:
+                break
+            take.append(j)
+            j += 1
+        # 번호 없이 이어지는 앞줄(문장이 줄바꿈된 경우)은 위쪽 번호 줄부터 포함한다
+        start = i
+        if lv is None:
+            k = i - 1
+            while k >= 0 and level_of(lines[k]) is None and i - k <= 3:
+                k -= 1
+            if k >= 0 and level_of(lines[k]) is not None:
+                start = k
+                take = list(range(k, i)) + take
+        ctx = None                          # 이 묶음이 속한 상위 항목(한 줄)을 참고로 붙인다
+        k = start - 1
+        lvb = level_of(lines[start]) or base
+        while k >= 0:
+            lk = level_of(lines[k])
+            if lk is not None and lk < lvb:
+                ctx = lines[k]
+                break
+            k -= 1
+        for t in take:
+            used[t] = True
+        groups.append(_group(lines, take, ctx))
+    return groups
+
+
+def _group(lines, take, ctx):
+    take = list(take)
+    while len(take) > 1 and level_of(lines[take[-1]]) is None and len(lines[take[-1]].replace(" ", "")) <= 14:
+        take.pop()                          # 표 머리글처럼 짧게 딸려 온 끝줄은 뺀다
+    out, total = [], 0
+    for t in take:
+        s = lines[t]
+        total += len(s)
+        if total > MAX_GROUP_CHARS:
+            out.append("…(이하 생략: 원문에서 확인해 주세요)")
+            break
+        out.append(s)
+    g = {"lines": out}
+    if ctx:
+        g["ctx"] = ctx[:160]
+    return g
+
+
+def clean_groups(groups):
+    """같은 내용 겹침을 없애고 전체 분량을 제한한다."""
+    seen, out, total = set(), [], 0
+    for g in groups:
+        key = "".join(g["lines"])[:200]
+        if key in seen:
+            continue
+        seen.add(key)
+        sz = sum(len(x) for x in g["lines"])
+        if total + sz > MAX_TOTAL_CHARS:
+            break
+        total += sz
+        out.append(g)
+    return out
+
+
+# ---------------------------------------------------------------- 조례 본문에서
+def law_groups(blocks):
+    """조례 본문(화면용 글 덩어리)에서 태양광 관련 조·항·호를 뽑는다. 결과: [{ref, groups}]"""
+    arts = []
+    cur = None
+    for b in blocks:
+        if b.get("k") == "p" and b.get("b"):
+            cur = {"ref": b["b"], "lines": []}
+            arts.append(cur)
+        elif b.get("k") in ("h", "s"):
+            cur = None
+            if b.get("k") == "s":
+                break                       # 부칙은 제외
+            continue
+        if cur is None:
+            continue
+        if b.get("k") == "p":
+            for part in re.split(r"\r?\n", b.get("t") or ""):
+                part = part.strip()
+                if part:
+                    cur["lines"].append(part)
+    out = []
+    for a in arts:
+        text = a["ref"] + "\n" + "\n".join(a["lines"])
+        if not ANCHOR.search(text):
+            continue
+        whole = bool(ANCHOR.search(a["ref"]))
+        groups = pick_groups(a["lines"], whole=whole)
+        groups = clean_groups(groups)
+        if groups:
+            out.append({"ref": a["ref"], "groups": groups})
+    return out
+
+
+def file_groups(data):
+    """별표 파일에서 태양광 관련 규정을 뽑는다. 결과: groups 목록 (없으면 [])"""
+    lines = file_lines(data)
+    return clean_groups(pick_groups(lines)), len(lines)
