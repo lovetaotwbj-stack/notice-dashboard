@@ -86,6 +86,19 @@
   .ordin .o-p.lv3 { padding-left: 28px; }
   .ordin .o-p b { font-weight: 700; margin-right: 6px; }
   .ordin .o-p a { color: var(--accent); }
+  .o-solar { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; background: var(--card);
+             padding: 10px 14px 12px; margin: 0 0 16px; }
+  .o-solar .st { font-size: 14px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+  .o-solar .st small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .o-solar .sm { font-size: 12px; color: var(--muted); margin: 6px 0 0; line-height: 1.6; }
+  .o-solar .src { font-size: 12px; font-weight: 700; color: var(--accent); margin: 12px 0 2px; word-break: keep-all; }
+  .o-solar .src a { font-weight: 400; margin-left: 6px; color: var(--muted); }
+  .o-solar .ref { font-size: 13px; font-weight: 700; margin: 8px 0 2px; word-break: keep-all; }
+  .o-solar .ctx { font-size: 12px; color: var(--muted); margin: 6px 0 0; padding-left: 0; word-break: keep-all; }
+  .o-solar .ln { font-size: 13px; line-height: 1.7; margin: 0 0 2px; word-break: keep-all; white-space: pre-line; }
+  .o-solar .grp { border-left: 2px solid var(--line); padding-left: 10px; margin: 4px 0 8px; }
+  .o-solar mark { background: var(--new-soft); color: inherit; border-radius: 3px; padding: 0 2px; }
+  .pill.sol { background: var(--accent-soft); color: var(--accent); font-weight: 600; margin-left: 6px; }
 
   /* 정보창 3: 민원처리 현황 */
   .picker { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
@@ -356,6 +369,7 @@
         if (isNew(it)) t.appendChild(badgeNew());
         t.appendChild(document.createTextNode(it.name));
         if (it.state === "예") t.appendChild(el("span", "pill warn", "시행예정 개정 있음"));
+        if (it.solar === 1) t.appendChild(el("span", "pill sol", "☀ 태양광 규정"));
         var r = el("div", "row");
         [it.kind + " 조례", it.enforce ? "시행 " + dotted(it.enforce) : (it.date ? "제·개정 " + dotted(it.date) : ""), it.revKind, it.dept].forEach(function (x) {
           if (x) r.appendChild(el("span", "", x));
@@ -377,6 +391,66 @@
     document.getElementById("p1-ord-back").addEventListener("click", closeOrd);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$dView.hidden) closeOrd(); });
 
+    /* ---- 태양광 설치기준 (원문 발췌) ---- */
+    var HI = /태양광|발전\s*시설|신\s*[·ㆍ‧・.,]?\s*재생\s*에너지|이격\s*거리|경사도|주거\s*밀집\s*지역|자연\s*취락\s*지구|관광/g;
+    var LV = [[/^[①-⑳㉑-㉟]/, 1], [/^\d+(?:\s*의\s*\d+)?\s*\.(?!\d)/, 2], [/^[가-힣]\s*\./, 3], [/^\d+(?:\s*의\s*\d+)?\s*\)/, 4],
+              [/^[가-힣]\s*\)/, 5], [/^\(\s*\d+\s*\)/, 6], [/^\(\s*[가-힣]\s*\)/, 7], [/^[㉠-㉻]/, 8]];
+    function lvOf(t) { var x = t.trim(); for (var i = 0; i < LV.length; i++) if (LV[i][0].test(x)) return LV[i][1]; return 0; }
+    function hiText(node, text) {
+      var last = 0, m; HI.lastIndex = 0;
+      while ((m = HI.exec(text))) {
+        if (m.index > last) node.appendChild(document.createTextNode(text.slice(last, m.index)));
+        var mk = document.createElement("mark"); mk.textContent = m[0]; node.appendChild(mk);
+        last = m.index + m[0].length;
+      }
+      if (last < text.length) node.appendChild(document.createTextNode(text.slice(last)));
+    }
+    function renderGroups(box, groups) {
+      groups.forEach(function (g) {
+        var gd = el("div", "grp");
+        if (g.ctx) gd.appendChild(el("div", "ctx", "└ 상위 항목: " + g.ctx));
+        var base = 0;
+        (g.lines || []).forEach(function (t, i) {
+          var l = el("div", "ln"); var lv = lvOf(t);
+          if (i === 0) base = lv || 1;
+          if (lv > base) l.style.paddingLeft = Math.min(lv - base, 5) * 12 + "px";
+          hiText(l, t); gd.appendChild(l);
+        });
+        box.appendChild(gd);
+      });
+    }
+    function renderSolar(box, d) {
+      box.textContent = "";
+      var head = el("div", "st", "☀ 태양광 설치기준"); head.appendChild(el("small", "", "원문 발췌 · 요약 아님"));
+      box.appendChild(head);
+      var law = d.law || [], byl = (d.byl || []).filter(function (b) { return b.groups && b.groups.length; });
+      if (!law.length && !byl.length) {
+        box.appendChild(el("div", "sm", "자동 판별 결과, 이 조례의 본문과 별표에서 태양광 관련 규정을 찾지 못했습니다."));
+      }
+      if (law.length) {
+        box.appendChild(el("div", "src", "조례 본문"));
+        law.forEach(function (a) { box.appendChild(el("div", "ref", a.ref)); renderGroups(box, a.groups || []); });
+      }
+      byl.forEach(function (b) {
+        var src = el("div", "src", "별표 · " + (b.name || ""));
+        if (b.file && /^https:\/\/www\.law\.go\.kr\//.test(b.file)) {
+          var a = el("a", "", "원본 ↗"); a.href = b.file; a.target = "_blank"; a.rel = "noopener"; src.appendChild(a);
+        }
+        box.appendChild(src); renderGroups(box, b.groups);
+      });
+      var un = (d.unread || []);
+      if (un.length) box.appendChild(el("div", "sm", "자동으로 읽지 못한 별표 " + un.length + "건이 있습니다. 아래 별표·서식 목록에서 직접 확인해 주세요: " + un.slice(0, 4).join(", ") + (un.length > 4 ? " 외" : "")));
+      box.appendChild(el("div", "sm", "‘태양광·발전시설·신재생에너지’가 들어 있는 규정과 그 세부 항목을 키워드로 자동 발췌한 원문입니다. 누락이나 잘못 묶인 부분이 있을 수 있으니 중요한 판단은 원문으로 확인해 주세요. 표 안의 글은 칸 구분 없이 이어서 보일 수 있습니다." + (d.readAt ? " (분석 " + d.readAt + ")" : "")));
+    }
+    function loadSolar(it, box) {
+      loadJson(DIR + "solar/" + it.alrNo + ".json").then(function (d) { renderSolar(box, d); }).catch(function () {
+        box.textContent = "";
+        var head = el("div", "st", "☀ 태양광 설치기준"); head.appendChild(el("small", "", "원문 발췌"));
+        box.appendChild(head);
+        box.appendChild(el("div", "sm", "아직 분석 전입니다. 다음 수집이 끝나면 여기에 표시됩니다."));
+      });
+    }
+
     function renderBody(it, d) {
       $dBody.textContent = "";
       var h = d.head || {};
@@ -385,6 +459,8 @@
       var m = [h.enforce, h.promul, h.dept ? "관리부서 " + h.dept : "", h.tel ? "전화 " + h.tel : ""].filter(Boolean).join(" · ");
       if (m) head.appendChild(el("div", "m", m));
       $dBody.appendChild(head);
+      var solarBox = el("div", "o-solar"); solarBox.appendChild(el("div", "sm", "태양광 설치기준을 불러오는 중…"));
+      $dBody.appendChild(solarBox); loadSolar(it, solarBox);
       (d.blocks || []).forEach(function (b) {
         if (b.k === "h") $dBody.appendChild(el("div", "o-h", b.t));
         else if (b.k === "s") $dBody.appendChild(el("div", "o-s", b.t));
@@ -400,7 +476,7 @@
       loadByl().then(function (map) {
         var list = map[it.alrNo] || [];
         if (!list.length) return;
-        note.textContent = "별표·서식 파일은 누르면 국가법령정보센터에서 열립니다. (한글·PDF 등 원본 파일)";
+        note.textContent = "별표·서식 파일은 누르면 국가법령정보센터에서 내려받습니다. (한글 원본 파일)";
         var box = el("div", "o-byl");
         box.appendChild(el("div", "o-s", "별표·서식 (" + list.length + ")"));
         list.forEach(function (b) {
