@@ -16,6 +16,7 @@
             --done: #b4bfd0; --done-soft: #243040; }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; line-height: 1.5; }
   header { padding: 20px 24px 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
@@ -64,6 +65,26 @@
   .pill { display: inline-block; font-size: 12px; border-radius: 999px; padding: 1px 9px; white-space: nowrap;
           background: var(--done-soft); color: var(--done); }
   .pill.go { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+
+  /* 정보창 1: 시행중 조례 */
+  .picker.wrap { flex-wrap: wrap; }
+  .picker.wrap select { flex: 1 1 120px; }
+  .picker.wrap label + select { margin-right: 4px; }
+  ul.list.flat { overflow: visible; flex: none; }
+  ul.list button.item { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none;
+                        border: 0; padding: 11px 16px; cursor: pointer; }
+  ul.list button.item:hover, ul.list button.item:focus-visible { background: var(--accent-soft); outline: none; }
+  .pill.warn { background: var(--new-soft); color: var(--new); font-weight: 600; margin-left: 6px; }
+  .ordin .o-head { margin: 0 0 12px; }
+  .ordin .o-head .t { font-size: 16px; font-weight: 700; word-break: keep-all; }
+  .ordin .o-head .m { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .ordin .o-h { font-size: 14px; font-weight: 700; background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; margin: 14px 0 6px; }
+  .ordin .o-s { font-size: 13px; font-weight: 700; color: var(--muted); margin: 14px 0 4px; }
+  .ordin .o-p { font-size: 13px; line-height: 1.7; white-space: pre-line; word-break: keep-all; margin: 0 0 4px; }
+  .ordin .o-p.lv2 { padding-left: 14px; }
+  .ordin .o-p.lv3 { padding-left: 28px; }
+  .ordin .o-p b { font-weight: 700; margin-right: 6px; }
 
   /* 정보창 3: 민원처리 현황 */
   .picker { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
@@ -124,14 +145,46 @@
   <!-- 정보창 1: 지방 입법예고 -->
   <section class="panel" aria-labelledby="p1-title">
     <div class="panel-head">
-      <h2 id="p1-title">지방 입법예고 · 도시계획 / 군계획</h2>
-      <div class="meta" id="p1-meta">불러오는 중…</div>
-      <div class="chips" id="p1-chips" role="group" aria-label="키워드 필터"></div>
+      <h2 id="p1-title">시행중 조례 · 도시계획 / 군계획</h2>
+      <div class="picker">
+        <label for="p1-mode">구분</label>
+        <select id="p1-mode">
+          <option value="ord">시행중 조례</option>
+          <option value="notice">입법예고</option>
+        </select>
+      </div>
+      <div id="p1-notice-head" hidden>
+        <div class="meta" id="p1-meta">불러오는 중…</div>
+        <div class="chips" id="p1-chips" role="group" aria-label="키워드 필터"></div>
+      </div>
+      <div id="p1-ord-head">
+        <div class="picker wrap">
+          <label for="p1-sido">시·도</label><select id="p1-sido"><option value="">불러오는 중…</option></select>
+          <label for="p1-sgg">시·군·구</label><select id="p1-sgg" disabled><option value="">시·도를 먼저 선택</option></select>
+        </div>
+        <div class="meta" id="p1-ord-meta" style="margin-top:8px"></div>
+      </div>
     </div>
-    <ul class="list" id="p1-list"></ul>
-    <div class="foot">
+    <ul class="list" id="p1-list" hidden></ul>
+    <div class="scroll" id="p1-ord-list-view">
+      <ul class="list flat" id="p1-ord-ul"></ul>
+      <div class="state" id="p1-ord-state">위에서 시·도와 시·군·구를 선택해 주세요.</div>
+    </div>
+    <div class="scroll" id="p1-ord-detail-view" hidden>
+      <div class="detail-bar">
+        <button type="button" class="btn" id="p1-ord-back">← 목록으로</button>
+        <span class="grow" id="p1-ord-dtitle"></span>
+        <span id="p1-ord-orig"></span>
+      </div>
+      <div class="detail ordin" id="p1-ord-detail"></div>
+    </div>
+    <div class="foot" id="p1-foot-notice" hidden>
       링크는 국민참여입법센터 상세 페이지로 연결됩니다 ·
       <a href="https://www.elis.go.kr/lgsltntc/lgsltNtcList" target="_blank" rel="noopener">ELIS 입법예고 바로가기</a>
+    </div>
+    <div class="foot" id="p1-foot-ord">
+      조례 본문은 자치법규정보시스템(ELIS) 기준이며, 현행 조례만 표시합니다 ·
+      <a href="https://www.elis.go.kr/allalr/allAlrList" target="_blank" rel="noopener">ELIS 바로가기</a>
     </div>
   </section>
 
@@ -207,6 +260,169 @@
   function badgeNew() {
     var n = document.createElement("span"); n.className = "badge-new"; n.textContent = "NEW"; return n;
   }
+
+  /* ---------- 정보창 1: 시행중 조례 (시·도 → 시·군·구 선택) ---------- */
+  (function () {
+    var DIR = demo ? "data/ordin_sample/" : "data/ordin/";
+    var $mode = document.getElementById("p1-mode"), $title = document.getElementById("p1-title");
+    var $sido = document.getElementById("p1-sido"), $sgg = document.getElementById("p1-sgg");
+    var $meta = document.getElementById("p1-ord-meta"), $ul = document.getElementById("p1-ord-ul");
+    var $state = document.getElementById("p1-ord-state"), $listView = document.getElementById("p1-ord-list-view");
+    var $dView = document.getElementById("p1-ord-detail-view"), $dBody = document.getElementById("p1-ord-detail");
+    var $dTitle = document.getElementById("p1-ord-dtitle"), $orig = document.getElementById("p1-ord-orig");
+    var data = null;
+
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text) e.textContent = text;
+      return e;
+    }
+    function dotted(iso) { return iso ? iso.replace(/-/g, ".") : ""; }
+    function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+    function load(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+
+    /* ---- 구분 전환: 시행중 조례 / 입법예고 ---- */
+    function applyMode(mode) {
+      var ord = mode !== "notice";
+      document.getElementById("p1-ord-head").hidden = !ord;
+      document.getElementById("p1-foot-ord").hidden = !ord;
+      document.getElementById("p1-notice-head").hidden = ord;
+      document.getElementById("p1-list").hidden = ord;
+      document.getElementById("p1-foot-notice").hidden = ord;
+      var inDetail = !ord ? false : !$dView.hidden;
+      $listView.hidden = !ord || inDetail;
+      if (!ord) $dView.hidden = true;
+      $title.textContent = (ord ? "시행중 조례" : "지방 입법예고") + " · 도시계획 / 군계획";
+    }
+    $mode.addEventListener("change", function () { store("p1-mode", $mode.value); applyMode($mode.value); });
+    var savedMode = load("p1-mode");
+    $mode.value = savedMode === "ord" ? "ord" : "notice";      // 처음에는 지금까지 보던 입법예고 화면
+    applyMode($mode.value);
+
+    /* ---- 시·도 / 시·군·구 선택 ---- */
+    function itemsOf(ctpv, sgg) {
+      return (data.items || []).filter(function (it) { return it.ctpv === ctpv && (sgg === undefined || it.sgg === sgg); });
+    }
+    function fillSido() {
+      $sido.textContent = "";
+      $sido.appendChild(new Option("시·도 선택", ""));
+      (data.provinces || []).forEach(function (p) {
+        var n = itemsOf(p.code).length;
+        $sido.appendChild(new Option(p.name + (n ? " (" + n + ")" : " (조례 없음)"), p.code));
+      });
+    }
+    function fillSgg() {
+      $sgg.textContent = "";
+      var code = $sido.value;
+      if (!code) { $sgg.appendChild(new Option("시·도를 먼저 선택", "")); $sgg.disabled = true; return; }
+      var prov = (data.provinces || []).filter(function (p) { return p.code === code; })[0] || { sggs: [] };
+      $sgg.disabled = false;
+      $sgg.appendChild(new Option("시·군·구 선택", ""));
+      var known = {};
+      var main = itemsOf(code, "000").length;
+      if (main) $sgg.appendChild(new Option(prov.name + " 본청 (" + main + ")", "000"));
+      (prov.sggs || []).forEach(function (g) {
+        known[g.code] = true;
+        if (g.code === "000") return;
+        var n = itemsOf(code, g.code).length;
+        $sgg.appendChild(new Option(g.name + (n ? " (" + n + ")" : " (조례 없음)"), g.code));
+      });
+      itemsOf(code).forEach(function (it) {          // 시·군·구 목록에 없는 코드가 있어도 빠뜨리지 않는다
+        if (it.sgg !== "000" && !known[it.sgg]) {
+          known[it.sgg] = true;
+          $sgg.appendChild(new Option(it.org || it.sgg, it.sgg));
+        }
+      });
+    }
+    function showState(text) { $ul.textContent = ""; $state.textContent = text; $state.hidden = false; }
+
+    function renderList() {
+      $dView.hidden = true; $listView.hidden = $mode.value === "notice";
+      var code = $sido.value, g = $sgg.value;
+      if (!code) { $meta.textContent = ""; showState("위에서 시·도와 시·군·구를 선택해 주세요."); return; }
+      if (!g) { $meta.textContent = ""; showState("시·군·구를 선택해 주세요."); return; }
+      var items = itemsOf(code, g);
+      var gName = $sgg.options[$sgg.selectedIndex].text.replace(/\s*\(.*\)\s*$/, "");
+      $meta.textContent = $sido.options[$sido.selectedIndex].text.replace(/\s*\(.*\)\s*$/, "") + " " + gName +
+        " · 마지막 확인 " + (data.updated || "-");
+      if (!items.length) { showState("이 지자체에서 수집된 도시계획·군계획 조례가 없습니다. (조례가 없거나 조례명이 다른 경우일 수 있습니다)"); return; }
+      $state.hidden = true; $ul.textContent = "";
+      items.forEach(function (it) {
+        var li = el("li");
+        var b = el("button", "item"); b.type = "button";
+        var t = el("div", "title");
+        if (isNew(it)) t.appendChild(badgeNew());
+        t.appendChild(document.createTextNode(it.name));
+        if (it.state === "예") t.appendChild(el("span", "pill warn", "시행예정 개정 있음"));
+        var r = el("div", "row");
+        [it.kind + " 조례", it.date ? "제·개정 " + dotted(it.date) : "", it.revKind, it.dept].forEach(function (x) {
+          if (x) r.appendChild(el("span", "", x));
+        });
+        b.appendChild(t); b.appendChild(r); li.appendChild(b); $ul.appendChild(li);
+        b.addEventListener("click", function () { openOrd(it); });
+      });
+    }
+    $sido.addEventListener("change", function () { store("p1-sido", $sido.value); store("p1-sgg", ""); fillSgg(); renderList(); });
+    $sgg.addEventListener("change", function () { store("p1-sgg", $sgg.value); renderList(); });
+
+    /* ---- 본문 (같은 화면 안에서) ---- */
+    function origUrl(it) {
+      return "https://www.elis.go.kr/allalr/selectAlrBdtOne?" + ["alrNo=" + it.alrNo, "histNo=" + it.histNo,
+        "menuNm=allalr", "ctpvCd=" + it.ctpv, "sggCd=" + it.sgg, "nwYn=1"].join("&");
+    }
+    function closeOrd() { $dView.hidden = true; $listView.hidden = $mode.value === "notice"; }
+    document.getElementById("p1-ord-back").addEventListener("click", closeOrd);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$dView.hidden) closeOrd(); });
+
+    function renderBody(it, d) {
+      $dBody.textContent = "";
+      var h = d.head || {};
+      var head = el("div", "o-head");
+      head.appendChild(el("div", "t", h.title || it.name));
+      var m = [h.enforce, h.promul, h.dept ? "관리부서 " + h.dept : "", h.tel ? "전화 " + h.tel : ""].filter(Boolean).join(" · ");
+      if (m) head.appendChild(el("div", "m", m));
+      $dBody.appendChild(head);
+      (d.blocks || []).forEach(function (b) {
+        if (b.k === "h") $dBody.appendChild(el("div", "o-h", b.t));
+        else if (b.k === "s") $dBody.appendChild(el("div", "o-s", b.t));
+        else {
+          var p = el("p", "o-p lv" + (b.lv || 1));
+          if (b.b) p.appendChild(el("b", "", b.b));
+          p.appendChild(document.createTextNode(b.t || ""));
+          $dBody.appendChild(p);
+        }
+      });
+      $dBody.appendChild(el("div", "note", "별표·서식(첨부 파일)은 사이트 원문에서 확인해 주세요."));
+    }
+    function openOrd(it) {
+      $dTitle.textContent = it.name;
+      $dBody.textContent = ""; $orig.textContent = "";
+      $dBody.appendChild(el("div", "state", "본문을 불러오는 중…"));
+      $listView.hidden = true; $dView.hidden = false; $dView.scrollTop = 0;
+      if (!demo) {
+        var a = el("a", "", "사이트 원문 ↗"); a.href = origUrl(it); a.target = "_blank"; a.rel = "noopener"; $orig.appendChild(a);
+      }
+      loadJson(DIR + it.alrNo + ".json").then(function (d) { renderBody(it, d); }).catch(function () {
+        $dBody.textContent = "";
+        $dBody.appendChild(el("div", "state", "본문을 아직 수집하지 못했습니다. 다음 수집 때 채워지며, 지금은 위의 '사이트 원문'에서 볼 수 있습니다."));
+      });
+    }
+
+    loadJson(DIR + "index.json").then(function (d) {
+      data = d; fillSido();
+      var s1 = load("p1-sido");
+      if (s1 && (d.provinces || []).some(function (p) { return p.code === s1; })) {
+        $sido.value = s1; fillSgg();
+        var s2 = load("p1-sgg");
+        if (s2 && Array.prototype.some.call($sgg.options, function (o) { return o.value === s2; })) $sgg.value = s2;
+      }
+      renderList();
+    }).catch(function () {
+      $sido.textContent = ""; $sido.appendChild(new Option("아직 수집되지 않았습니다", ""));
+      showState("시행중 조례는 첫 수집 후에 표시됩니다. (수집 안내는 README 참고)");
+    });
+  })();
 
   /* ---------- 정보창 1: 지방 입법예고 ---------- */
   (function () {
