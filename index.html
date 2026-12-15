@@ -142,6 +142,7 @@
   .p4-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
   .p4-saved input { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; width: 240px; max-width: 100%; }
   .p4-saved select { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; max-width: 100%; }
+  .p4-tbl tr.p4-sum td { border-top: 2px solid var(--line); background: var(--accent-soft); }
   .p4-links { border-top: 1px solid var(--line); padding-top: 10px; }
   .p4-links .h { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
   .p4-links .lnks { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -241,10 +242,10 @@
       </div>
       <div class="scroll p4-res" id="p4-res" hidden>
         <table class="tbl p4-tbl">
-          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적(㎡)</th><th scope="col">소유구분</th><th scope="col">공시지가</th><th scope="col">용도지역·지구</th><th scope="col">다른 법령 등에 따른 지역·지구 등</th></tr></thead>
+          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적(㎡)</th><th scope="col">소유구분</th><th scope="col">공시지가</th><th scope="col">예상농지보전부담금</th><th scope="col">용도지역·지구</th><th scope="col">다른 법령 등에 따른 지역·지구 등</th></tr></thead>
           <tbody id="p4-tb"></tbody>
         </table>
-        <div class="sm p4-note">면적, 지목, 소유구분은 토지대장 자료이며 기준일을 함께 표시합니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요.</div>
+        <div class="sm p4-note">면적, 지목, 소유구분은 토지대장 자료이며 기준일을 함께 표시합니다. 예상농지보전부담금은 지목이 전·답·과수원인 필지에 한해 공시지가 × 면적 × 0.2로 계산한 참고값입니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요.</div>
       </div>
       <div class="p4-links">
         <div class="h">이 화면에서 확인할 수 없는 것은 아래에서 직접 확인하세요</div>
@@ -1303,10 +1304,20 @@
       if (!hs.length && !miss.length) td.appendChild(el("span", "dash", r.err ? "-" : "해당 없음"));
       return td;
     }
+    /* 예상농지보전부담금: 지목이 전·답·과수원일 때만, 공시지가 × 면적 × 계수 */
+    var FEE_RATE = 0.2, FARM = ["전", "답", "과수원", "과"];
+    function areaVal(r) { var g = r.reg; if (g && g.lndpclAr != null && g.lndpclAr !== "" && !isNaN(Number(g.lndpclAr))) return { v: Number(g.lndpclAr), est: false }; if (r.area != null) return { v: r.area, est: true }; return null; }
+    function jimokOf(r) { return (r.reg && r.reg.lndcgrCodeNm) || r.jimok || ""; }
+    function feeOf(r) {
+      var a = areaVal(r);
+      if (FARM.indexOf(jimokOf(r)) < 0 || !a || !r.jiga) return null;
+      return { v: Math.round(r.jiga * a.v * FEE_RATE), est: a.est };
+    }
+    function r1(n) { return Math.round(n * 10) / 10; }
     function renderTable() {
       $tb.textContent = ""; $res.hidden = !results.length; $csv.hidden = !results.length;
       results.forEach(function (r, i) {
-        var tr = el("tr", "click");
+        var tr = el("tr");
         var a = el("td", "t"); a.appendChild(el("div", "", r.addr)); if (r.err) a.appendChild(el("div", "sub bad", r.err));
         if (r.approx) a.appendChild(el("div", "sub", "도형이 복잡해 사각 범위로 조회(실제보다 넓게 잡힐 수 있음)"));
         tr.appendChild(a);
@@ -1326,11 +1337,26 @@
         if (r.regNote) d4.appendChild(el("div", "sub", r.regNote));
         tr.appendChild(d4);
         var d3 = el("td", "p4-c", r.jiga ? won(r.jiga) + "원" : "-"); d3.setAttribute("data-label", "공시지가"); tr.appendChild(d3);
+        var fe = feeOf(r), d5 = el("td", "p4-c"); d5.setAttribute("data-label", "예상농지보전부담금");
+        if (fe) { d5.appendChild(document.createTextNode(won(fe.v) + "원")); if (fe.est) d5.appendChild(el("div", "sub bad", "도형 면적 기준")); } else d5.appendChild(el("span", "dash", (r.err || FARM.indexOf(jimokOf(r)) >= 0) ? "-" : "해당 없음"));
+        tr.appendChild(d5);
         if (!r.err) { tr.appendChild(cell(r, ["zone", "dist"], "용도지역·지구")); tr.appendChild(cell(r, ["farm", "env", "heri", "risk"], "다른 법령 등에 따른 지역·지구 등")); }
         else { var e = el("td", "", ""); e.colSpan = 2; tr.appendChild(e); }
         $tb.appendChild(tr);
-
       });
+      if (results.length) {      // 합계 행
+        var ta = 0, tf = 0, nf = 0, est = false;
+        results.forEach(function (r) { var a = areaVal(r); if (a) { ta += a.v; if (a.est) est = true; } var f = feeOf(r); if (f) { tf += f.v; nf++; if (f.est) est = true; } });
+        var sr = el("tr", "p4-sum");
+        var s1 = el("td", "t"); s1.appendChild(el("b", "", "합계 " + results.length + "필지")); sr.appendChild(s1);
+        sr.appendChild(el("td", "p4-c", ""));
+        var s2 = el("td", "p4-c"); s2.setAttribute("data-label", "면적 합계"); s2.appendChild(el("b", "", won(r1(ta)) + "㎡")); sr.appendChild(s2);
+        sr.appendChild(el("td", "p4-c", "")); sr.appendChild(el("td", "p4-c", ""));
+        var s3 = el("td", "p4-c"); s3.setAttribute("data-label", "예상농지보전부담금 합계"); s3.appendChild(el("b", "", won(tf) + "원")); s3.appendChild(el("div", "sub", "전·답·과수원 " + nf + "필지"));
+        sr.appendChild(s3);
+        var s4 = el("td", "p4-c"); s4.colSpan = 2; if (est) s4.appendChild(el("span", "sub bad", "일부 필지는 도형 계산 면적이 포함되어 있습니다")); sr.appendChild(s4);
+        $tb.appendChild(sr);
+      }
     }
 
     /* ---- 검토시작 ---- */
@@ -1361,11 +1387,13 @@
 
     /* ---- CSV ---- */
     $csv.addEventListener("click", function () {
-      var head = ["입력", "지번주소", "지목", "면적(㎡)", "면적 출처", "소유구분", "공유인원", "공시지가(원/㎡)", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "비고"];
+      var head = ["입력", "지번주소", "지목", "면적(㎡)", "면적 출처", "소유구분", "공유인원", "공시지가(원/㎡)", "예상농지보전부담금(원)", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "비고"];
       var rows = results.map(function (r) {
         var g = function (gs) { return r.hits.filter(function (h) { return gs.indexOf(h.ly.g) >= 0; }).map(nameOf).join(" / "); };
-        return [r.q, r.addr, (r.reg && r.reg.lndcgrCodeNm) || r.jimok || "", (r.reg && r.reg.lndpclAr) || (r.area != null ? r.area : ""), (r.reg && r.reg.lndpclAr) ? "토지(임야)대장" : "도형 계산(참고)", (r.reg && r.reg.posesnSeCodeNm) || "", (r.reg && r.reg.cnrsPsnCo) || "", r.jiga || "", g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
+        return [r.q, r.addr, (r.reg && r.reg.lndcgrCodeNm) || r.jimok || "", (r.reg && r.reg.lndpclAr) || (r.area != null ? r.area : ""), (r.reg && r.reg.lndpclAr) ? "토지(임야)대장" : "도형 계산(참고)", (r.reg && r.reg.posesnSeCodeNm) || "", (r.reg && r.reg.cnrsPsnCo) || "", r.jiga || "", (feeOf(r) ? feeOf(r).v : ""), g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
       });
+      var ta = 0, tf = 0; results.forEach(function (r) { var a = areaVal(r); if (a) ta += a.v; var f = feeOf(r); if (f) tf += f.v; });
+      rows.push(["합계", results.length + "필지", "", r1(ta), "", "", "", "", tf, "", "", ""]);
       var csv = "﻿" + [head].concat(rows).map(function (a) { return a.map(function (v) { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
       var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       a.download = "토지검토_" + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
