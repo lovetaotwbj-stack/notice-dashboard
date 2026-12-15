@@ -363,7 +363,7 @@ def build_solar(sess, items, byl):
         alr = it["alrNo"]
         old = _load_solar(alr)
         fresh = old and old.get("v") == SV and old.get("histNo") == it["histNo"]
-        if fresh and not (old.get("unread") and old.get("tries", 1) < MAX_TRIES):
+        if fresh and old.get("lawv") == solar.LAWV and not (old.get("unread") and old.get("tries", 1) < MAX_TRIES):
             continue
         try:
             body = json.loads((OUT_DIR / f"{alr}.json").read_text(encoding="utf-8"))
@@ -413,8 +413,8 @@ def build_solar(sess, items, byl):
         if stop and any(not r.get("ok") and not r.get("why") for r in rows):
             pending += 1
             continue
-        tries = (old.get("tries", 0) + 1) if (old and fresh and old.get("unread")) else 1
-        out = {"v": SV, "alrNo": alr, "histNo": it["histNo"], "readAt": time.strftime("%Y-%m-%d %H:%M"),
+        tries = (old.get("tries", 0) + 1) if (old and fresh and old.get("unread") and any(not (prev.get(e.get("id")) or {}).get("ok") for e in entries)) else (old.get("tries", 1) if (old and fresh) else 1)
+        out = {"v": SV, "lawv": solar.LAWV, "alrNo": alr, "histNo": it["histNo"], "readAt": time.strftime("%Y-%m-%d %H:%M"),
                "law": solar.law_groups(body.get("blocks", [])),
                "byl": [{"id": r["id"], "name": r["name"], "file": r["file"], "ok": r["ok"], "why": r.get("why"),
                         "groups": r["groups"]} for r in rows],
