@@ -245,7 +245,7 @@
       </div>
       <div class="scroll p4-res" id="p4-res" hidden>
         <table class="tbl p4-tbl">
-          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적(㎡)</th><th scope="col">소유구분</th><th scope="col">공시지가</th><th scope="col">예상농지보전부담금</th><th scope="col">생태자연도</th><th scope="col">용도지역·지구</th><th scope="col">다른 법령 등에 따른 지역·지구 등</th></tr></thead>
+          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적(㎡)</th><th scope="col">소유구분</th><th scope="col">공시지가</th><th scope="col">예상농지보전부담금</th><th scope="col">용도지역·지구</th><th scope="col">다른 법령 등에 따른 지역·지구 등</th><th scope="col">생태자연도</th><th scope="col">식생등급</th></tr></thead>
           <tbody id="p4-tb"></tbody>
         </table>
         <div class="sm p4-note">면적, 지목, 소유구분은 토지대장 자료이며 기준일을 함께 표시합니다. 예상농지보전부담금은 지목이 전·답·과수원인 필지에 한해 공시지가 × 면적 × 0.2로 계산한 참고값입니다. 생태자연도는 국립생태원 생태자연도 도형을 필지와 겹쳐 본 참고값이며, 필지에 여러 등급이 걸치면 비율로 나타냅니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요. 출처: 국립생태원 생태자연도 서비스(공공데이터포털)</div>
@@ -1288,20 +1288,22 @@
       var ring = polys[0][0].map(function (c) { return toTM(c[0], c[1]); });
       var xs = ring.map(function (c) { return c[0]; }), ys = ring.map(function (c) { return c[1]; });
       var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
-      if (demo) { var hh = hash(String(out.addr)) % 3; out.eco = { shares: [{ g: String(hh + 1), pct: hh === 1 ? 70 : 100, veg: "2", nm: "상수리나무군락" }].concat(hh === 1 ? [{ g: "3", pct: 30, veg: "3", nm: "" }] : []) }; return Promise.resolve(); }
+      if (demo) { var hh = hash(String(out.addr)) % 3; out.eco = { shares: [{ g: String(hh + 1), pct: hh === 1 ? 70 : 100, veg: "2", nm: "상수리나무군락" }].concat(hh === 1 ? [{ g: "3", pct: 30, veg: "3", nm: "" }] : []), vshares: [{ g: "2", pct: hh === 1 ? 70 : 100 }].concat(hh === 1 ? [{ g: "none", pct: 30 }] : []) }; return Promise.resolve(); }
       return ecoFetch([x0 - 1, y0 - 1, x1 + 1, y1 + 1]).then(function (fs) {
         var pts = [], N = 15;
         for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) { var pt = [x0 + (x1 - x0) * (i + 0.5) / N, y0 + (y1 - y0) * (j + 0.5) / N]; if (inRing(pt, ring)) pts.push(pt); }
         if (!pts.length) pts = [[(x0 + x1) / 2, (y0 + y1) / 2]];
-        var cnt = {}, info = {};
+        var cnt = {}, info = {}, vcnt = {};
         pts.forEach(function (pt) {
-          var g = "none";
-          for (var a = 0; a < fs.length && g === "none"; a++) for (var b = 0; b < fs[a].polys.length; b++) if (inPoly(pt, fs[a].polys[b])) { g = fs[a].g || "?"; if (!info[g]) info[g] = { veg: fs[a].veg, nm: fs[a].nm }; break; }
-          cnt[g] = (cnt[g] || 0) + 1;
+          var g = "none", vg = "none";
+          for (var a = 0; a < fs.length && g === "none"; a++) for (var b = 0; b < fs[a].polys.length; b++) if (inPoly(pt, fs[a].polys[b])) { g = fs[a].g || "?"; vg = fs[a].veg || "?"; if (!info[g]) info[g] = { veg: fs[a].veg, nm: fs[a].nm }; break; }
+          cnt[g] = (cnt[g] || 0) + 1; vcnt[vg] = (vcnt[vg] || 0) + 1;
         });
         var sh = Object.keys(cnt).map(function (g) { return { g: g, pct: Math.round(cnt[g] * 100 / pts.length), veg: (info[g] || {}).veg || "", nm: (info[g] || {}).nm || "" }; });
+        var vsh = Object.keys(vcnt).map(function (g) { return { g: g, pct: Math.round(vcnt[g] * 100 / pts.length) }; });
+        vsh.sort(function (a, b) { return b.pct - a.pct; });
         sh.sort(function (a, b) { return b.pct - a.pct; });
-        out.eco = { shares: sh, n: fs.length };
+        out.eco = { shares: sh, vshares: vsh, n: fs.length };
       }).catch(function (e) { out.eco = { err: (e && e.message) || "오류" }; });
     }
     function review(p) {
@@ -1398,25 +1400,25 @@
       return { v: Math.round(r.jiga * a.v * FEE_RATE), est: a.est };
     }
     function r1(n) { return Math.round(n * 10) / 10; }
-    function ecoCell(r) {
-      var td = el("td", "p4-c"); td.setAttribute("data-label", "생태자연도");
+    function gradeCell(r, key, label) {
+      var td = el("td", "p4-c"); td.setAttribute("data-label", label);
       var e = r.eco;
       if (r.err) { td.appendChild(el("span", "dash", "-")); return td; }
       if (!e || e.off) { td.appendChild(el("span", "dash", "미설정")); return td; }
-      if (e.err) { var w = el("span", "lchip fail", "확인 못함"); w.title = e.err; td.appendChild(w); td.appendChild(el("div", "sub bad", e.err)); return td; }
-      var sh = e.shares || [];
+      if (e.err) { var w = el("span", "lchip fail", "확인 못함"); w.title = e.err; td.appendChild(w); if (key === "shares") td.appendChild(el("div", "sub bad", e.err)); return td; }
+      var sh = e[key] || [];
       if (!sh.length || (sh.length === 1 && sh[0].g === "none")) { td.appendChild(el("span", "dash", "해당 없음")); return td; }
       sh.forEach(function (x) {
-        var lab = x.g === "none" ? "등급 없음" : /^[123]$/.test(x.g) ? x.g + "등급" : "등급 미상";
-        td.appendChild(el("span", "lchip " + (/^[123]$/.test(x.g) ? "eco" + x.g : "fail"), lab + (sh.length > 1 ? " " + x.pct + "%" : "")));
+        var ok = /^[123]$/.test(x.g), lab = x.g === "none" ? "등급 없음" : ok ? x.g + "등급" : "등급 미상";
+        td.appendChild(el("span", "lchip " + (ok ? "eco" + x.g : "fail"), lab + (sh.length > 1 ? " " + x.pct + "%" : "")));
       });
       if (sh.length > 1) td.appendChild(el("div", "sub", "필지 안 비율(약)"));
       return td;
     }
-    function ecoText(r) {
-      var e = r.eco; if (!e || e.off) return ""; if (e.err) return "확인 못함"; var sh = e.shares || [];
+    function ecoText(r, key) {
+      var e = r.eco; if (!e || e.off) return ""; if (e.err) return "확인 못함"; var sh = e[key || "shares"] || [];
       if (!sh.length || (sh.length === 1 && sh[0].g === "none")) return "해당 없음";
-      return sh.map(function (x) { return (x.g === "none" ? "등급 없음" : x.g + "등급") + (sh.length > 1 ? " " + x.pct + "%" : ""); }).join(" / ");
+      return sh.map(function (x) { return (x.g === "none" ? "등급 없음" : /^[123]$/.test(x.g) ? x.g + "등급" : "등급 미상") + (sh.length > 1 ? " " + x.pct + "%" : ""); }).join(" / ");
     }
     function renderTable() {
       $tb.textContent = ""; $res.hidden = !results.length; $csv.hidden = !results.length;
@@ -1444,9 +1446,9 @@
         var fe = feeOf(r), d5 = el("td", "p4-c"); d5.setAttribute("data-label", "예상농지보전부담금");
         if (fe) { d5.appendChild(document.createTextNode(won(fe.v) + "원")); if (fe.est) d5.appendChild(el("div", "sub bad", "도형 면적 기준")); } else d5.appendChild(el("span", "dash", (r.err || FARM.indexOf(jimokOf(r)) >= 0) ? "-" : "해당 없음"));
         tr.appendChild(d5);
-        tr.appendChild(ecoCell(r));
         if (!r.err) { tr.appendChild(cell(r, ["zone", "dist"], "용도지역·지구")); tr.appendChild(cell(r, ["farm", "env", "heri", "risk"], "다른 법령 등에 따른 지역·지구 등")); }
         else { var e = el("td", "", ""); e.colSpan = 2; tr.appendChild(e); }
+        tr.appendChild(gradeCell(r, "shares", "생태자연도")); tr.appendChild(gradeCell(r, "vshares", "식생등급"));
         $tb.appendChild(tr);
       });
       if (results.length) {      // 합계 행
@@ -1459,8 +1461,7 @@
         sr.appendChild(el("td", "p4-c", "")); sr.appendChild(el("td", "p4-c", ""));
         var s3 = el("td", "p4-c"); s3.setAttribute("data-label", "예상농지보전부담금 합계"); s3.appendChild(el("b", "", won(tf) + "원")); s3.appendChild(el("div", "sub", "전·답·과수원 " + nf + "필지"));
         sr.appendChild(s3);
-        sr.appendChild(el("td", "p4-c", ""));
-        var s4 = el("td", "p4-c"); s4.colSpan = 2; if (est) s4.appendChild(el("span", "sub bad", "일부 필지는 도형 계산 면적이 포함되어 있습니다")); sr.appendChild(s4);
+        var s4 = el("td", "p4-c"); s4.colSpan = 4; if (est) s4.appendChild(el("span", "sub bad", "일부 필지는 도형 계산 면적이 포함되어 있습니다")); sr.appendChild(s4);
         $tb.appendChild(sr);
       }
     }
@@ -1493,13 +1494,13 @@
 
     /* ---- CSV ---- */
     $csv.addEventListener("click", function () {
-      var head = ["입력", "지번주소", "지목", "면적(㎡)", "면적 출처", "소유구분", "공유인원", "공시지가(원/㎡)", "예상농지보전부담금(원)", "생태자연도", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "비고"];
+      var head = ["입력", "지번주소", "지목", "면적(㎡)", "면적 출처", "소유구분", "공유인원", "공시지가(원/㎡)", "예상농지보전부담금(원)", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "생태자연도", "식생등급", "비고"];
       var rows = results.map(function (r) {
         var g = function (gs) { return r.hits.filter(function (h) { return gs.indexOf(h.ly.g) >= 0; }).map(nameOf).join(" / "); };
-        return [r.q, r.addr, (r.reg && r.reg.lndcgrCodeNm) || r.jimok || "", (r.reg && r.reg.lndpclAr) || (r.area != null ? r.area : ""), (r.reg && r.reg.lndpclAr) ? "토지(임야)대장" : "도형 계산(참고)", (r.reg && r.reg.posesnSeCodeNm) || "", (r.reg && r.reg.cnrsPsnCo) || "", r.jiga || "", (feeOf(r) ? feeOf(r).v : ""), ecoText(r), g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
+        return [r.q, r.addr, (r.reg && r.reg.lndcgrCodeNm) || r.jimok || "", (r.reg && r.reg.lndpclAr) || (r.area != null ? r.area : ""), (r.reg && r.reg.lndpclAr) ? "토지(임야)대장" : "도형 계산(참고)", (r.reg && r.reg.posesnSeCodeNm) || "", (r.reg && r.reg.cnrsPsnCo) || "", r.jiga || "", (feeOf(r) ? feeOf(r).v : ""), g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), ecoText(r, "shares"), ecoText(r, "vshares"), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
       });
       var ta = 0, tf = 0; results.forEach(function (r) { var a = areaVal(r); if (a) ta += a.v; var f = feeOf(r); if (f) tf += f.v; });
-      rows.push(["합계", results.length + "필지", "", r1(ta), "", "", "", "", tf, "", "", "", ""]);
+      rows.push(["합계", results.length + "필지", "", r1(ta), "", "", "", "", tf, "", "", "", "", ""]);
       var csv = "﻿" + [head].concat(rows).map(function (a) { return a.map(function (v) { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
       var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       a.download = "토지검토_" + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
