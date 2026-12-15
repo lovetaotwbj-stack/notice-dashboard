@@ -183,8 +183,8 @@
       <a href="https://www.elis.go.kr/lgsltntc/lgsltNtcList" target="_blank" rel="noopener">ELIS 입법예고 바로가기</a>
     </div>
     <div class="foot" id="p1-foot-ord">
-      조례 본문은 자치법규정보시스템(ELIS) 기준이며, 현행 조례만 표시합니다 ·
-      <a href="https://www.elis.go.kr/allalr/allAlrList" target="_blank" rel="noopener">ELIS 바로가기</a>
+      조례 본문은 국가법령정보센터(법제처) 자료 기준이며, 현행 조례만 표시합니다 ·
+      <a href="https://www.law.go.kr/LSW/ordinSc.do?menuId=3" target="_blank" rel="noopener">자치법규 바로가기</a>
     </div>
   </section>
 
@@ -356,7 +356,7 @@
         t.appendChild(document.createTextNode(it.name));
         if (it.state === "예") t.appendChild(el("span", "pill warn", "시행예정 개정 있음"));
         var r = el("div", "row");
-        [it.kind + " 조례", it.date ? "제·개정 " + dotted(it.date) : "", it.revKind, it.dept].forEach(function (x) {
+        [it.kind + " 조례", it.enforce ? "시행 " + dotted(it.enforce) : (it.date ? "제·개정 " + dotted(it.date) : ""), it.revKind, it.dept].forEach(function (x) {
           if (x) r.appendChild(el("span", "", x));
         });
         b.appendChild(t); b.appendChild(r); li.appendChild(b); $ul.appendChild(li);
@@ -368,6 +368,7 @@
 
     /* ---- 본문 (같은 화면 안에서) ---- */
     function origUrl(it) {
+      if (it.link) return it.link;
       return "https://www.elis.go.kr/allalr/selectAlrBdtOne?" + ["alrNo=" + it.alrNo, "histNo=" + it.histNo,
         "menuNm=allalr", "ctpvCd=" + it.ctpv, "sggCd=" + it.sgg, "nwYn=1"].join("&");
     }
