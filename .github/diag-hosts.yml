@@ -1,0 +1,26 @@
+name: 접속 확인
+
+# 정부 사이트 몇 곳에 GitHub 서버에서 접속이 되는지 확인만 합니다. (데이터는 저장하지 않음)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 접속 시간 측정
+        run: |
+          echo "이 서버의 공개 주소: $(curl -s -m 8 https://api.ipify.org || echo 확인 불가)"
+          for round in 1 2 3; do
+            echo "---- ${round}번째 확인"
+            for host in www.elis.go.kr www.law.go.kr open.law.go.kr apis.data.go.kr www.data.go.kr opinion.lawmaking.go.kr www.gyeongnam.go.kr; do
+              r=$(curl -s -o /dev/null -m 12 --connect-timeout 8 -w "연결 %{time_connect}초 / 응답코드 %{http_code}" "https://$host/" || true)
+              [ -z "$r" ] && r="접속 실패"
+              echo "$host : $r"
+            done
+            sleep 20
+          done
