@@ -1,8 +1,8 @@
 {
- "updated": "2026-12-15 16:18",
+ "updated": "2026-12-15 17:00",
  "query": "태양광",
  "lookbackDays": 30,
- "siteTotal": 10366,
+ "siteTotal": 10367,
  "source": "환경영향평가정보지원시스템 소규모환경영향평가 사업조회",
  "sourceUrl": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
  "items": [
@@ -16,6 +16,17 @@
    "status": "본협의(진행)",
    "operator": "(주)동행",
    "firstSeen": "2026-12-15"
+  },
+  {
+   "id": "ND20260328_106654",
+   "perCd": "ND20260328",
+   "seq": "106654",
+   "title": "빛담 6호 함안 춘곡 태양광 발전사업",
+   "receipt": "2026-12-15",
+   "done": "",
+   "status": "본협의(진행)",
+   "firstSeen": "2026-12-15",
+   "operator": "주식회사 빛드림태양광4발전"
   },
   {
    "id": "JJ20260248_106592",
