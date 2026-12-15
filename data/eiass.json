@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-15 15:36",
+ "updated": "2026-12-15 16:18",
  "query": "태양광",
  "lookbackDays": 30,
  "siteTotal": 10366,
@@ -14,8 +14,8 @@
    "receipt": "2026-12-15",
    "done": "",
    "status": "본협의(진행)",
-   "firstSeen": "2026-12-15",
-   "operator": "(주)동행"
+   "operator": "(주)동행",
+   "firstSeen": "2026-12-15"
   },
   {
    "id": "JJ20260248_106592",

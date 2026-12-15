@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-15 15:37",
+ "updated": "2026-12-15 16:19",
  "keyword": "전기사업허가",
  "lookbackDays": 30,
  "provinces": [
@@ -6212,7 +6212,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-15 15:37",
+   "lastOk": "2026-12-15 16:19",
    "error": ""
   },
   {
@@ -7324,7 +7324,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-15 15:37",
+   "lastOk": "2026-12-15 16:19",
    "error": ""
   },
   {
@@ -7333,7 +7333,8 @@
    "type": "citynet",
    "action": "https://mwhj.chungbuk.go.kr/citynet/jsp/svp/mwMinwonOpen.do",
    "page": "https://mwhj.chungbuk.go.kr/citynet/jsp/svp/home.jsp",
-   "status": "ok",
+   "status": "fail",
+   "error": "사이트에 접속하지 못했습니다: HTTPSConnectionPool(host='mwhj.chungbuk.go.kr', port=443): Max retries exceeded with url: /citynet/jsp/svp/mwMinwonOpen.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='mwhj.chungbuk.go.kr', port=443) at 0x7d4703fe04a0>, 'Connection to mwhj.chungbuk.go.kr timed out. (connect",
    "items": [
     {
      "id": "202664306590000167",
@@ -12948,8 +12949,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-15 15:37",
-   "error": ""
+   "lastOk": "2026-12-15 15:37"
   },
   {
    "code": "cn",
@@ -12959,6 +12959,342 @@
    "page": "https://www.chungnam.go.kr/cnportal/main/contents.do?menuNo=500207",
    "status": "ok",
    "items": [
+    {
+     "id": "202664400000009609",
+     "mwTakeNo": "202664400000009609",
+     "cat": "1410000013102",
+     "no": "2026-6440000-0009609",
+     "receipt": "2026-12-15",
+     "title": "전기사업허가사항변경-시설용량 1천킬로와트 이상~3천킬로와트 이하-시도민원",
+     "deadline": "2027-03-15",
+     "step": "신청내용",
+     "stage": "1/3",
+     "status": "처리중",
+     "firstSeen": "2026-12-15",
+     "detail": {
+      "v": 3,
+      "steps": [
+       "처리상태",
+       "처리진행상태",
+       "신청내용",
+       "보완보정",
+       "결과처리"
+      ],
+      "sections": [
+       {
+        "title": "신청내용",
+        "lines": [
+         [
+          "민원접수번호",
+          "2026-6440000-0009609"
+         ],
+         [
+          "접수일시",
+          "2026년12월15일"
+         ],
+         [
+          "민원유형",
+          "허가"
+         ],
+         [
+          "접수구분",
+          "직접방문"
+         ],
+         [
+          "사업자(법인)명",
+          "(주)백장"
+         ],
+         [
+          "처리완료일",
+          "2027년03월15일"
+         ],
+         [
+          "처리부서",
+          "충청남도 기후환경산림국 에너지과"
+         ],
+         [
+          "접수안내사항",
+          "(주)백장"
+         ]
+        ]
+       }
+      ],
+      "fields": [
+       [
+        "민원처리공개",
+        "- 민원공개상세조회"
+       ],
+       [
+        "민원명",
+        "전기사업허가사항변경-시설용량 1천킬로와트 이상~3천킬로와트 이하-시도민원"
+       ],
+       [
+        "처리담당자",
+        ""
+       ],
+       [
+        "처리부서",
+        "충청남도 기후환경산림국 에너지과"
+       ],
+       [
+        "처리기한",
+        "2027-03-15"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "202664400000009608",
+     "mwTakeNo": "202664400000009608",
+     "cat": "1410000013102",
+     "no": "2026-6440000-0009608",
+     "receipt": "2026-12-15",
+     "title": "전기사업허가사항변경-시설용량 1천킬로와트 이상~3천킬로와트 이하-시도민원",
+     "deadline": "2027-03-15",
+     "step": "신청내용",
+     "stage": "1/3",
+     "status": "처리중",
+     "firstSeen": "2026-12-15",
+     "detail": {
+      "v": 3,
+      "steps": [
+       "처리상태",
+       "처리진행상태",
+       "신청내용",
+       "보완보정",
+       "결과처리"
+      ],
+      "sections": [
+       {
+        "title": "신청내용",
+        "lines": [
+         [
+          "민원접수번호",
+          "2026-6440000-0009608"
+         ],
+         [
+          "접수일시",
+          "2026년12월15일"
+         ],
+         [
+          "민원유형",
+          "허가"
+         ],
+         [
+          "접수구분",
+          "직접방문"
+         ],
+         [
+          "사업자(법인)명",
+          "(주)고달"
+         ],
+         [
+          "처리완료일",
+          "2027년03월15일"
+         ],
+         [
+          "처리부서",
+          "충청남도 기후환경산림국 에너지과"
+         ],
+         [
+          "접수안내사항",
+          "(주)고달"
+         ]
+        ]
+       }
+      ],
+      "fields": [
+       [
+        "민원처리공개",
+        "- 민원공개상세조회"
+       ],
+       [
+        "민원명",
+        "전기사업허가사항변경-시설용량 1천킬로와트 이상~3천킬로와트 이하-시도민원"
+       ],
+       [
+        "처리담당자",
+        ""
+       ],
+       [
+        "처리부서",
+        "충청남도 기후환경산림국 에너지과"
+       ],
+       [
+        "처리기한",
+        "2027-03-15"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "202664400000009607",
+     "mwTakeNo": "202664400000009607",
+     "cat": "1410000013102",
+     "no": "2026-6440000-0009607",
+     "receipt": "2026-12-15",
+     "title": "전기사업허가사항변경-시설용량 1천킬로와트 이상~3천킬로와트 이하-시도민원",
+     "deadline": "2027-03-15",
+     "step": "신청내용",
+     "stage": "1/3",
+     "status": "처리중",
+     "firstSeen": "2026-12-15",
+     "detail": {
+      "v": 3,
+      "steps": [
+       "처리상태",
+       "처리진행상태",
+       "신청내용",
+       "보완보정",
+       "결과처리"
+      ],
+      "sections": [
+       {
+        "title": "신청내용",
+        "lines": [
+         [
+          "민원접수번호",
+          "2026-6440000-0009607"
+         ],
+         [
+          "접수일시",
+          "2026년12월15일"
+         ],
+         [
+          "민원유형",
+          "허가"
+         ],
+         [
+          "접수구분",
+          "직접방문"
+         ],
+         [
+          "사업자(법인)명",
+          "(주)대낭"
+         ],
+         [
+          "처리완료일",
+          "2027년03월15일"
+         ],
+         [
+          "처리부서",
+          "충청남도 기후환경산림국 에너지과"
+         ],
+         [
+          "접수안내사항",
+          "(주)대낭"
+         ]
+        ]
+       }
+      ],
+      "fields": [
+       [
+        "민원처리공개",
+        "- 민원공개상세조회"
+       ],
+       [
+        "민원명",
+        "전기사업허가사항변경-시설용량 1천킬로와트 이상~3천킬로와트 이하-시도민원"
+       ],
+       [
+        "처리담당자",
+        ""
+       ],
+       [
+        "처리부서",
+        "충청남도 기후환경산림국 에너지과"
+       ],
+       [
+        "처리기한",
+        "2027-03-15"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "202664400000009606",
+     "mwTakeNo": "202664400000009606",
+     "cat": "1410000013102",
+     "no": "2026-6440000-0009606",
+     "receipt": "2026-12-15",
+     "title": "전기사업허가사항변경-시설용량 1천킬로와트 이상~3천킬로와트 이하-시도민원",
+     "deadline": "2027-03-15",
+     "step": "신청내용",
+     "stage": "1/3",
+     "status": "처리중",
+     "firstSeen": "2026-12-15",
+     "detail": {
+      "v": 3,
+      "steps": [
+       "처리상태",
+       "처리진행상태",
+       "신청내용",
+       "보완보정",
+       "결과처리"
+      ],
+      "sections": [
+       {
+        "title": "신청내용",
+        "lines": [
+         [
+          "민원접수번호",
+          "2026-6440000-0009606"
+         ],
+         [
+          "접수일시",
+          "2026년12월15일"
+         ],
+         [
+          "민원유형",
+          "허가"
+         ],
+         [
+          "접수구분",
+          "직접방문"
+         ],
+         [
+          "사업자(법인)명",
+          "(주)사자"
+         ],
+         [
+          "처리완료일",
+          "2027년03월15일"
+         ],
+         [
+          "처리부서",
+          "충청남도 기후환경산림국 에너지과"
+         ],
+         [
+          "접수안내사항",
+          "(주)사자"
+         ]
+        ]
+       }
+      ],
+      "fields": [
+       [
+        "민원처리공개",
+        "- 민원공개상세조회"
+       ],
+       [
+        "민원명",
+        "전기사업허가사항변경-시설용량 1천킬로와트 이상~3천킬로와트 이하-시도민원"
+       ],
+       [
+        "처리담당자",
+        ""
+       ],
+       [
+        "처리부서",
+        "충청남도 기후환경산림국 에너지과"
+       ],
+       [
+        "처리기한",
+        "2027-03-15"
+       ]
+      ]
+     }
+    },
     {
      "id": "202664400000009582",
      "mwTakeNo": "202664400000009582",
@@ -21048,7 +21384,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-15 15:37",
+   "lastOk": "2026-12-15 16:19",
    "error": ""
   },
   {
@@ -21058,7 +21394,7 @@
    "action": "http://minwon.jeonbuk.go.kr/citynet/jsp/svp/mwMinwonOpen.do",
    "page": "http://minwon.jeonbuk.go.kr/citynet/jsp/svp/home.jsp",
    "status": "fail",
-   "error": "사이트에 접속하지 못했습니다: HTTPConnectionPool(host='minwon.jeonbuk.go.kr', port=80): Max retries exceeded with url: /citynet/jsp/svp/mwMinwonOpen.do (Caused by ConnectTimeoutError(<HTTPConnection(host='minwon.jeonbuk.go.kr', port=80) at 0x788d421cdc40>, 'Connection to minwon.jeonbuk.go.kr timed out. (connect ",
+   "error": "사이트에 접속하지 못했습니다: HTTPConnectionPool(host='minwon.jeonbuk.go.kr', port=80): Max retries exceeded with url: /citynet/jsp/svp/mwMinwonOpen.do (Caused by ConnectTimeoutError(<HTTPConnection(host='minwon.jeonbuk.go.kr', port=80) at 0x7d4703b7b5c0>, 'Connection to minwon.jeonbuk.go.kr timed out. (connect ",
    "items": [
     {
      "id": "202665400000006556",
@@ -22090,7 +22426,7 @@
    "action": "https://sido.jeonnam.go.kr/citynet/jsp/svp/mwMinwonOpen.do",
    "page": "https://www.jeonnam-gwangju.go.kr/contentsView.do?pageId=jngj88",
    "status": "fail",
-   "error": "사이트에 접속하지 못했습니다: HTTPSConnectionPool(host='sido.jeonnam.go.kr', port=443): Max retries exceeded with url: /citynet/jsp/svp/mwMinwonOpen.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='sido.jeonnam.go.kr', port=443) at 0x788d42047b60>, 'Connection to sido.jeonnam.go.kr timed out. (connect ti",
+   "error": "사이트에 접속하지 못했습니다: HTTPSConnectionPool(host='sido.jeonnam.go.kr', port=443): Max retries exceeded with url: /citynet/jsp/svp/mwMinwonOpen.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='sido.jeonnam.go.kr', port=443) at 0x7d4703fbf0b0>, 'Connection to sido.jeonnam.go.kr timed out. (connect ti",
    "items": [
     {
      "id": "202661300000006399",
@@ -30756,7 +31092,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-15 15:37",
+   "lastOk": "2026-12-15 16:19",
    "error": ""
   },
   {
@@ -33765,7 +34101,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-15 15:37",
+   "lastOk": "2026-12-15 16:19",
    "error": ""
   }
  ]
