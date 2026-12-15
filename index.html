@@ -113,6 +113,7 @@
 
   /* 정보창 4: 토지 검토 */
   .panel.wide { grid-column: 1 / -1; max-height: none; }
+  .panel.p3 { min-height: 0; height: 380px; max-height: 380px; }
   .p4-body { padding: 12px 16px 16px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
   .p4-setup { font-size: 13px; background: var(--new-soft); border-radius: 8px; padding: 8px 12px; }
   .p4-addrow { display: flex; gap: 8px; }
@@ -202,6 +203,37 @@
 </header>
 
 <main class="grid">
+  <!-- 정보창 4: 토지 검토 -->
+  <section class="panel wide" aria-labelledby="p4-title">
+    <div class="panel-head">
+      <h2 id="p4-title">토지 검토 · 지번별 규제 조회</h2>
+      <div class="meta">V-World 실시간 조회 · 조회 결과는 저장되지 않고 화면에만 표시됩니다 (입력한 주소 글자만 이 브라우저에 기억)</div>
+    </div>
+    <div class="p4-body">
+      <div class="p4-setup" id="p4-setup" hidden>
+        <b>처음 한 번 설정이 필요합니다.</b> V-World 인증키를 <code>vworld-config.js</code> 파일에 넣어 주세요. (자세한 방법은 안내 문서 참고)
+      </div>
+      <div class="p4-addrow">
+        <input id="p4-q" type="text" maxlength="100" autocomplete="off" placeholder="지번 주소 입력 후 Enter (예: 충남 예산군 고덕면 몽곡리 505) · 추가해도 글자가 남으니 뒤의 지번만 고쳐 다시 추가하세요" aria-label="지번 주소">
+        <button class="btn" id="p4-add" type="button">추가</button>
+      </div>
+      <ul class="p4-list" id="p4-list"></ul>
+      <div class="p4-act">
+        <button class="btn pri" id="p4-run" type="button" disabled>검토시작</button>
+        <button class="btn" id="p4-clear" type="button">모두 지우기</button>
+        <button class="btn" id="p4-csv" type="button" hidden>CSV 저장</button>
+        <span class="p4-prog" id="p4-prog" role="status"></span>
+      </div>
+      <div class="scroll p4-res" id="p4-res" hidden>
+        <table class="tbl p4-tbl">
+          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적</th><th scope="col">공시지가</th><th scope="col">용도지역·지구</th><th scope="col">농림·산지</th><th scope="col">환경·보호</th><th scope="col">국가유산</th><th scope="col">재해·기타</th></tr></thead>
+          <tbody id="p4-tb"></tbody>
+        </table>
+        <div class="sm p4-note">행을 누르면 세부 속성과 외부 확인 링크가 열립니다. 면적은 도형으로 계산한 값이라 지적공부와 다를 수 있습니다. 소유자·근저당·생태자연도는 이 화면에서 확인할 수 없어 외부 링크로 안내합니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요.</div>
+      </div>
+    </div>
+  </section>
+
   <!-- 정보창 1: 지방 입법예고 -->
   <section class="panel" aria-labelledby="p1-title">
     <div class="panel-head">
@@ -268,7 +300,7 @@
   </section>
 
   <!-- 정보창 3: 광역 지자체 민원처리 현황 -->
-  <section class="panel wide" aria-labelledby="p3-title">
+  <section class="panel wide p3" aria-labelledby="p3-title">
     <div class="panel-head">
       <h2 id="p3-title">민원처리 현황 · 전기사업허가</h2>
       <div class="meta" id="p3-meta">불러오는 중…</div>
@@ -294,37 +326,6 @@
       <div class="detail" id="p3-detail"></div>
     </div>
     <div class="foot" id="p3-foot">지자체를 선택하면 해당 지자체의 최근 30일 민원처리 내역이 표시됩니다.</div>
-  </section>
-
-  <!-- 정보창 4: 토지 검토 -->
-  <section class="panel wide" aria-labelledby="p4-title">
-    <div class="panel-head">
-      <h2 id="p4-title">토지 검토 · 지번별 규제 조회</h2>
-      <div class="meta">V-World 실시간 조회 · 조회 결과는 저장되지 않고 화면에만 표시됩니다 (입력한 주소 글자만 이 브라우저에 기억)</div>
-    </div>
-    <div class="p4-body">
-      <div class="p4-setup" id="p4-setup" hidden>
-        <b>처음 한 번 설정이 필요합니다.</b> V-World 인증키를 <code>vworld-config.js</code> 파일에 넣어 주세요. (자세한 방법은 안내 문서 참고)
-      </div>
-      <div class="p4-addrow">
-        <input id="p4-q" type="text" maxlength="100" autocomplete="off" placeholder="지번 주소 입력 후 Enter (예: 충남 계룡시 두마면 농소리 123-4) · 여러 줄을 붙여넣어도 됩니다" aria-label="지번 주소">
-        <button class="btn" id="p4-add" type="button">추가</button>
-      </div>
-      <ul class="p4-list" id="p4-list"></ul>
-      <div class="p4-act">
-        <button class="btn pri" id="p4-run" type="button" disabled>검토시작</button>
-        <button class="btn" id="p4-clear" type="button">모두 지우기</button>
-        <button class="btn" id="p4-csv" type="button" hidden>CSV 저장</button>
-        <span class="p4-prog" id="p4-prog" role="status"></span>
-      </div>
-      <div class="scroll p4-res" id="p4-res" hidden>
-        <table class="tbl p4-tbl">
-          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적</th><th scope="col">공시지가</th><th scope="col">용도지역·지구</th><th scope="col">농림·산지</th><th scope="col">환경·보호</th><th scope="col">국가유산</th><th scope="col">재해·기타</th></tr></thead>
-          <tbody id="p4-tb"></tbody>
-        </table>
-        <div class="sm p4-note">행을 누르면 세부 속성과 외부 확인 링크가 열립니다. 면적은 도형으로 계산한 값이라 지적공부와 다를 수 있습니다. 소유자·근저당·생태자연도는 이 화면에서 확인할 수 없어 외부 링크로 안내합니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요.</div>
-      </div>
-    </div>
   </section>
 </main>
 
@@ -1221,7 +1222,7 @@
       });
       if (n) { saveList(); renderList(); }
     }
-    function addFromInput() { addLines($q.value); $q.value = ""; $q.focus(); }
+    function addFromInput() { addLines($q.value); $q.focus(); var n = $q.value.length; try { $q.setSelectionRange(n, n); } catch (e) {} }   // 입력한 글자는 지우지 않고 그대로 둔다
     document.getElementById("p4-add").addEventListener("click", addFromInput);
     $q.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); addFromInput(); } });
     $q.addEventListener("paste", function (e) {
