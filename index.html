@@ -405,7 +405,7 @@
         box.appendChild(el("div", "o-s", "별표·서식 (" + list.length + ")"));
         list.forEach(function (b) {
           var row = el("div", "o-p");
-          var label = [(b.kind || "별표") + (b.no ? " " + String(parseInt(b.no, 10) || b.no) : ""), b.name].filter(Boolean).join(" · ");
+          var label = b.name || ((b.kind || "별표") + (b.no ? " " + String(Math.floor((parseInt(b.no, 10) || 0) / 100)) : ""));
           if (b.file && /^https:\/\/www\.law\.go\.kr\//.test(b.file)) {
             var a = el("a", "", label + " ↗"); a.href = b.file; a.target = "_blank"; a.rel = "noopener"; row.appendChild(a);
           } else row.textContent = label;
