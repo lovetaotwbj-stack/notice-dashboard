@@ -283,10 +283,30 @@ def safe_link(link):
     return link
 
 
+def probe_view(sess, rows):
+    """[시험] 별표 본문을 웹 글자(HTML/JSON)로 받을 수 있는지 확인만 한다. (저장하지 않음)"""
+    for r in rows[:3]:
+        bid = clean(r.get("별표일련번호"))
+        if not bid:
+            continue
+        print(f"   [시험] 별표 본문 조회: 종류 {clean(r.get('별표종류'))} / 이름 {clean(r.get('별표명'))[:40]}")
+        for typ in ("HTML", "JSON"):
+            try:
+                resp = api_get(sess, BASE + "/DRF/lawService.do", {"OC": OC, "target": "ordinbyl", "ID": bid, "type": typ})
+                raw = resp.content.decode("utf-8", errors="replace")
+                text = re.sub(r"\s+", " ", BeautifulSoup(raw, "html.parser").get_text(" ")) if typ == "HTML" else raw
+                print(f"     type={typ}: 형식 {resp.headers.get('Content-Type', '?')} / {len(resp.content)}바이트 / 시험 앞부분: {mask(text[:350])}")
+                if typ == "HTML":
+                    print(f"     HTML 안의 표 {raw.lower().count('<table')}개, 그림 {raw.lower().count('<img')}개")
+            except Exception as e:
+                print(f"     type={typ} 실패: {mask(e)}", file=sys.stderr)
+        time.sleep(SLEEP)
+
+
 def collect_byl(sess, items):
     """조례별 별표·서식 목록을 모은다. (파일 링크만. 실패해도 본문 수집에는 영향이 없다)"""
     want = {it["histNo"]: it["alrNo"] for it in items if it["histNo"]}
-    byl, seen_rows, probe = {}, 0, None
+    byl, seen_rows, probe, probes = {}, 0, None, {}
     for kw in KEYWORDS:
         page, total = 1, None
         while page <= MAX_PAGES:
@@ -305,6 +325,9 @@ def collect_byl(sess, items):
                     continue
                 if probe is None:
                     probe = r
+                kd_ = clean(r.get("별표종류"))
+                if kd_ not in probes and len(probes) < 3:
+                    probes[kd_] = r
                 ent = {"no": clean(r.get("별표번호")), "name": clean(r.get("별표명")), "kind": clean(r.get("별표종류")),
                        "file": safe_link(r.get("별표서식파일링크"))}
                 lst = byl.setdefault(alr, [])
@@ -325,6 +348,10 @@ def collect_byl(sess, items):
                       f"파일명 {r.headers.get('Content-Disposition', '-')[:80]}")
             except Exception as e:
                 print(f"   별표 파일 확인 실패: {mask(e)}", file=sys.stderr)
+    try:
+        probe_view(sess, list(probes.values()))
+    except Exception as e:  # 시험용이므로 실패해도 수집은 계속한다
+        print(f"   별표 본문 시험 실패: {mask(e)}", file=sys.stderr)
     for lst in byl.values():
         lst.sort(key=lambda x: (int(re.sub(r"\D", "", x["no"]) or 0), x["name"]))
     write_json(BYL_FILE, byl)
