@@ -138,6 +138,9 @@
   .lchip { display: inline-block; font-size: 12px; border-radius: 999px; padding: 0 8px; margin: 0 4px 3px 0; background: var(--done-soft); color: var(--done); white-space: nowrap; }
   .lchip.zone { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .lchip.dist, .lchip.farm, .lchip.env, .lchip.heri, .lchip.risk { background: var(--new-soft); color: var(--new); }
+  .lchip.eco1 { background: var(--new-soft); color: var(--new); font-weight: 600; }
+  .lchip.eco2 { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .lchip.eco3 { background: var(--done-soft); color: var(--done); font-weight: 600; }
   .lchip.fail { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
   .p4-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
   .p4-saved input { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; width: 240px; max-width: 100%; }
@@ -242,10 +245,10 @@
       </div>
       <div class="scroll p4-res" id="p4-res" hidden>
         <table class="tbl p4-tbl">
-          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적(㎡)</th><th scope="col">소유구분</th><th scope="col">공시지가</th><th scope="col">예상농지보전부담금</th><th scope="col">용도지역·지구</th><th scope="col">다른 법령 등에 따른 지역·지구 등</th></tr></thead>
+          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적(㎡)</th><th scope="col">소유구분</th><th scope="col">공시지가</th><th scope="col">예상농지보전부담금</th><th scope="col">생태자연도</th><th scope="col">용도지역·지구</th><th scope="col">다른 법령 등에 따른 지역·지구 등</th></tr></thead>
           <tbody id="p4-tb"></tbody>
         </table>
-        <div class="sm p4-note">면적, 지목, 소유구분은 토지대장 자료이며 기준일을 함께 표시합니다. 예상농지보전부담금은 지목이 전·답·과수원인 필지에 한해 공시지가 × 면적 × 0.2로 계산한 참고값입니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요.</div>
+        <div class="sm p4-note">면적, 지목, 소유구분은 토지대장 자료이며 기준일을 함께 표시합니다. 예상농지보전부담금은 지목이 전·답·과수원인 필지에 한해 공시지가 × 면적 × 0.2로 계산한 참고값입니다. 생태자연도는 국립생태원 생태자연도 도형을 필지와 겹쳐 본 참고값이며, 필지에 여러 등급이 걸치면 비율로 나타냅니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요. 출처: 국립생태원 생태자연도 서비스(공공데이터포털)</div>
       </div>
       <div class="p4-links">
         <div class="h">이 화면에서 확인할 수 없는 것은 아래에서 직접 확인하세요</div>
@@ -350,6 +353,7 @@
 </main>
 
 <script src="vworld-config.js"></script>
+<script src="eco-config.js"></script>
 <script>
 (function () {
   var NEW_DAYS = 3;                       // 처음 발견한 지 며칠까지 NEW로 표시할지
@@ -1092,6 +1096,8 @@
     var KEY = String(CFG.key || "").trim(), DOMAIN = String(CFG.domain || location.hostname).trim();
     var hasKey = demo || (KEY && !/PASTE|붙여|여기/.test(KEY));
     var API = "https://api.vworld.kr/";
+    var ECFG = window.ECO_CONFIG || {}, EKEY = String(ECFG.key || "").trim();
+    var hasEco = demo || (EKEY && !/PASTE|붙여|여기/.test(EKEY));
     var $q = document.getElementById("p4-q"), $list = document.getElementById("p4-list"), $prog = document.getElementById("p4-prog");
     var $res = document.getElementById("p4-res"), $tb = document.getElementById("p4-tb"), $setup = document.getElementById("p4-setup");
     var $run = document.getElementById("p4-run"), $csv = document.getElementById("p4-csv");
@@ -1220,6 +1226,84 @@
         out.regNote = "대장 조회 실패: " + ((e && e.message) || "오류");
       });
     }
+
+    /* ---- 생태자연도 (공공데이터포털 · 국립생태원): 필지 범위로 조회한 뒤 필지 안에 실제로 겹치는 등급만 골라낸다 ---- */
+    function toTM(lon, lat) {   // WGS84 경위도 → EPSG:5186(중부원점 GRS80, 원점 127E 38N, 가산 200000/600000)
+      var a = 6378137, f = 1 / 298.257222101, e2 = 2 * f - f * f, ep2 = e2 / (1 - e2), R = Math.PI / 180;
+      var ph = lat * R, la = lon * R, l0 = 127 * R, p0 = 38 * R;
+      function M(x) { return a * ((1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 * e2 * e2 / 256) * x - (3 * e2 / 8 + 3 * e2 * e2 / 32 + 45 * e2 * e2 * e2 / 1024) * Math.sin(2 * x) + (15 * e2 * e2 / 256 + 45 * e2 * e2 * e2 / 1024) * Math.sin(4 * x) - (35 * e2 * e2 * e2 / 3072) * Math.sin(6 * x)); }
+      var sn = Math.sin(ph), cs = Math.cos(ph), N = a / Math.sqrt(1 - e2 * sn * sn), T = Math.tan(ph) * Math.tan(ph), C = ep2 * cs * cs, A = (la - l0) * cs;
+      var x = 200000 + N * (A + (1 - T + C) * Math.pow(A, 3) / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * Math.pow(A, 5) / 120);
+      var y = 600000 + (M(ph) - M(p0) + N * Math.tan(ph) * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * Math.pow(A, 4) / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * Math.pow(A, 6) / 720));
+      return [x, y];
+    }
+    function inRing(pt, ring) {
+      var c = false, x = pt[0], y = pt[1];
+      for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        if (((ring[i][1] > y) !== (ring[j][1] > y)) && (x < (ring[j][0] - ring[i][0]) * (y - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0])) c = !c;
+      }
+      return c;
+    }
+    function inPoly(pt, rs) { if (!rs.length || !inRing(pt, rs[0])) return false; for (var i = 1; i < rs.length; i++) if (inRing(pt, rs[i])) return false; return true; }
+    function ecoUrl(bb) {
+      var k = /%[0-9A-Fa-f]{2}/.test(EKEY) ? EKEY : encodeURIComponent(EKEY);
+      return "https://apis.data.go.kr/B553084/ecoapi/EcologyzmpService/wfs/getEcologyzmpWFS?serviceKey=" + k + "&typeName=tbl_opn_eczm&maxFeatures=200&bbox=" + bb.map(function (n) { return n.toFixed(3); }).join(",");
+    }
+    function parseEco(txt) {   // WFS(GML) 응답 → [{g: 등급, veg: 식생등급, nm: 군락명, rings: [[[x,y]..]..]}]
+      var doc = new DOMParser().parseFromString(txt, "text/xml");
+      if (doc.getElementsByTagName("parsererror").length) throw new Error("응답을 읽지 못했습니다");
+      var fm = doc.getElementsByTagNameNS("*", "featureMember");
+      if (!fm.length) {
+        var em = doc.getElementsByTagNameNS("*", "returnAuthMsg")[0] || doc.getElementsByTagNameNS("*", "errMsg")[0] || doc.getElementsByTagNameNS("*", "resultMsg")[0] || doc.getElementsByTagNameNS("*", "ServiceException")[0];
+        if (em && em.textContent.trim() && !/NORMAL/i.test(em.textContent)) throw new Error(em.textContent.trim().slice(0, 80));
+        return [];
+      }
+      var out = [];
+      function tx(f, n) { var e = f.getElementsByTagNameNS("*", n)[0]; return e ? e.textContent.trim() : ""; }
+      Array.prototype.forEach.call(fm, function (f) {
+        var geom = f.getElementsByTagNameNS("*", "geom")[0], rs = [];
+        if (!geom) return;
+        Array.prototype.forEach.call(geom.getElementsByTagNameNS("*", "Polygon"), function (pg) {
+          var poly = [];
+          var ob = pg.getElementsByTagNameNS("*", "outerBoundaryIs")[0], ibs = pg.getElementsByTagNameNS("*", "innerBoundaryIs");
+          function ringOf(node) { var c = node.getElementsByTagNameNS("*", "coordinates")[0]; if (!c) return null; var pts = c.textContent.trim().split(/\s+/).map(function (t) { var a = t.split(","); return [+a[0], +a[1]]; }).filter(function (q) { return !isNaN(q[0]) && !isNaN(q[1]); }); return pts.length > 2 ? pts : null; }
+          if (ob) { var r0 = ringOf(ob); if (r0) poly.push(r0); }
+          Array.prototype.forEach.call(ibs, function (ib) { var r1_ = ringOf(ib); if (r1_) poly.push(r1_); });
+          if (poly.length) rs.push(poly);
+        });
+        out.push({ g: tx(f, "eczm_grad"), veg: tx(f, "vtn_evl_grad"), nm: tx(f, "plnt_cln_ttle"), polys: rs });
+      });
+      return out;
+    }
+    function ecoFetch(bb) {
+      if (demo) return Promise.resolve(null);
+      return fetch(ecoUrl(bb)).then(function (r) { if (!r.ok) throw new Error("응답 오류 " + r.status); return r.text(); }).then(parseEco).catch(function (e) {
+        if (e instanceof TypeError) throw new Error("연결 실패(브라우저에서 이 서비스를 직접 부를 수 없음)");
+        throw e;
+      });
+    }
+    function loadEco(polys, out) {
+      if (!hasEco) { out.eco = { off: true }; return Promise.resolve(); }
+      if (!polys.length) { out.eco = { err: "필지 도형 없음" }; return Promise.resolve(); }
+      var ring = polys[0][0].map(function (c) { return toTM(c[0], c[1]); });
+      var xs = ring.map(function (c) { return c[0]; }), ys = ring.map(function (c) { return c[1]; });
+      var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+      if (demo) { var hh = hash(String(out.addr)) % 3; out.eco = { shares: [{ g: String(hh + 1), pct: hh === 1 ? 70 : 100, veg: "2", nm: "상수리나무군락" }].concat(hh === 1 ? [{ g: "3", pct: 30, veg: "3", nm: "" }] : []) }; return Promise.resolve(); }
+      return ecoFetch([x0 - 1, y0 - 1, x1 + 1, y1 + 1]).then(function (fs) {
+        var pts = [], N = 15;
+        for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) { var pt = [x0 + (x1 - x0) * (i + 0.5) / N, y0 + (y1 - y0) * (j + 0.5) / N]; if (inRing(pt, ring)) pts.push(pt); }
+        if (!pts.length) pts = [[(x0 + x1) / 2, (y0 + y1) / 2]];
+        var cnt = {}, info = {};
+        pts.forEach(function (pt) {
+          var g = "none";
+          for (var a = 0; a < fs.length && g === "none"; a++) for (var b = 0; b < fs[a].polys.length; b++) if (inPoly(pt, fs[a].polys[b])) { g = fs[a].g || "?"; if (!info[g]) info[g] = { veg: fs[a].veg, nm: fs[a].nm }; break; }
+          cnt[g] = (cnt[g] || 0) + 1;
+        });
+        var sh = Object.keys(cnt).map(function (g) { return { g: g, pct: Math.round(cnt[g] * 100 / pts.length), veg: (info[g] || {}).veg || "", nm: (info[g] || {}).nm || "" }; });
+        sh.sort(function (a, b) { return b.pct - a.pct; });
+        out.eco = { shares: sh, n: fs.length };
+      }).catch(function (e) { out.eco = { err: (e && e.message) || "오류" }; });
+    }
     function review(p) {
       var c = p.cands[p.sel], out = { q: p.q, addr: c.addr, miss: 0, hits: [], err: "" };
       var q0 = { service: "data", request: "GetFeature", version: "2.0", data: "LP_PA_CBND_BUBUN", size: 1, crs: "EPSG:4326", geometry: "true", attribute: "true" }; if (c.pnu) q0.attrFilter = "pnu:=:" + c.pnu; else q0.geomFilter = "POINT(" + c.x + " " + c.y + ")";
@@ -1231,7 +1315,7 @@
           var jb = String(pr.jibun || ""), mk = /([가-힣])$/.exec(jb);
           out.jimok = mk ? (JIMOK[mk[1]] || mk[1]) : "-"; out.area = polys.length ? areaOf(polys) : null;
           out.jiga = pr.jiga ? Number(pr.jiga) : null; out.jigaYear = pr.gosi_year || "";
-          return loadReg(c.pnu || pr.pnu, out).then(function () {
+          return Promise.all([loadReg(c.pnu || pr.pnu, out), loadEco(polys, out)]).then(function () {
           if (!flt) { out.err = "필지 도형을 받지 못해 규제 구역은 조회하지 못했습니다"; return out; }
           out.approx = flt.approx;
           return pool(L.map(function (ly) {
@@ -1314,6 +1398,26 @@
       return { v: Math.round(r.jiga * a.v * FEE_RATE), est: a.est };
     }
     function r1(n) { return Math.round(n * 10) / 10; }
+    function ecoCell(r) {
+      var td = el("td", "p4-c"); td.setAttribute("data-label", "생태자연도");
+      var e = r.eco;
+      if (r.err) { td.appendChild(el("span", "dash", "-")); return td; }
+      if (!e || e.off) { td.appendChild(el("span", "dash", "미설정")); return td; }
+      if (e.err) { var w = el("span", "lchip fail", "확인 못함"); w.title = e.err; td.appendChild(w); td.appendChild(el("div", "sub bad", e.err)); return td; }
+      var sh = e.shares || [];
+      if (!sh.length || (sh.length === 1 && sh[0].g === "none")) { td.appendChild(el("span", "dash", "해당 없음")); return td; }
+      sh.forEach(function (x) {
+        var lab = x.g === "none" ? "등급 없음" : /^[123]$/.test(x.g) ? x.g + "등급" : "등급 미상";
+        td.appendChild(el("span", "lchip " + (/^[123]$/.test(x.g) ? "eco" + x.g : "fail"), lab + (sh.length > 1 ? " " + x.pct + "%" : "")));
+      });
+      if (sh.length > 1) td.appendChild(el("div", "sub", "필지 안 비율(약)"));
+      return td;
+    }
+    function ecoText(r) {
+      var e = r.eco; if (!e || e.off) return ""; if (e.err) return "확인 못함"; var sh = e.shares || [];
+      if (!sh.length || (sh.length === 1 && sh[0].g === "none")) return "해당 없음";
+      return sh.map(function (x) { return (x.g === "none" ? "등급 없음" : x.g + "등급") + (sh.length > 1 ? " " + x.pct + "%" : ""); }).join(" / ");
+    }
     function renderTable() {
       $tb.textContent = ""; $res.hidden = !results.length; $csv.hidden = !results.length;
       results.forEach(function (r, i) {
@@ -1340,6 +1444,7 @@
         var fe = feeOf(r), d5 = el("td", "p4-c"); d5.setAttribute("data-label", "예상농지보전부담금");
         if (fe) { d5.appendChild(document.createTextNode(won(fe.v) + "원")); if (fe.est) d5.appendChild(el("div", "sub bad", "도형 면적 기준")); } else d5.appendChild(el("span", "dash", (r.err || FARM.indexOf(jimokOf(r)) >= 0) ? "-" : "해당 없음"));
         tr.appendChild(d5);
+        tr.appendChild(ecoCell(r));
         if (!r.err) { tr.appendChild(cell(r, ["zone", "dist"], "용도지역·지구")); tr.appendChild(cell(r, ["farm", "env", "heri", "risk"], "다른 법령 등에 따른 지역·지구 등")); }
         else { var e = el("td", "", ""); e.colSpan = 2; tr.appendChild(e); }
         $tb.appendChild(tr);
@@ -1354,6 +1459,7 @@
         sr.appendChild(el("td", "p4-c", "")); sr.appendChild(el("td", "p4-c", ""));
         var s3 = el("td", "p4-c"); s3.setAttribute("data-label", "예상농지보전부담금 합계"); s3.appendChild(el("b", "", won(tf) + "원")); s3.appendChild(el("div", "sub", "전·답·과수원 " + nf + "필지"));
         sr.appendChild(s3);
+        sr.appendChild(el("td", "p4-c", ""));
         var s4 = el("td", "p4-c"); s4.colSpan = 2; if (est) s4.appendChild(el("span", "sub bad", "일부 필지는 도형 계산 면적이 포함되어 있습니다")); sr.appendChild(s4);
         $tb.appendChild(sr);
       }
@@ -1387,13 +1493,13 @@
 
     /* ---- CSV ---- */
     $csv.addEventListener("click", function () {
-      var head = ["입력", "지번주소", "지목", "면적(㎡)", "면적 출처", "소유구분", "공유인원", "공시지가(원/㎡)", "예상농지보전부담금(원)", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "비고"];
+      var head = ["입력", "지번주소", "지목", "면적(㎡)", "면적 출처", "소유구분", "공유인원", "공시지가(원/㎡)", "예상농지보전부담금(원)", "생태자연도", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "비고"];
       var rows = results.map(function (r) {
         var g = function (gs) { return r.hits.filter(function (h) { return gs.indexOf(h.ly.g) >= 0; }).map(nameOf).join(" / "); };
-        return [r.q, r.addr, (r.reg && r.reg.lndcgrCodeNm) || r.jimok || "", (r.reg && r.reg.lndpclAr) || (r.area != null ? r.area : ""), (r.reg && r.reg.lndpclAr) ? "토지(임야)대장" : "도형 계산(참고)", (r.reg && r.reg.posesnSeCodeNm) || "", (r.reg && r.reg.cnrsPsnCo) || "", r.jiga || "", (feeOf(r) ? feeOf(r).v : ""), g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
+        return [r.q, r.addr, (r.reg && r.reg.lndcgrCodeNm) || r.jimok || "", (r.reg && r.reg.lndpclAr) || (r.area != null ? r.area : ""), (r.reg && r.reg.lndpclAr) ? "토지(임야)대장" : "도형 계산(참고)", (r.reg && r.reg.posesnSeCodeNm) || "", (r.reg && r.reg.cnrsPsnCo) || "", r.jiga || "", (feeOf(r) ? feeOf(r).v : ""), ecoText(r), g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
       });
       var ta = 0, tf = 0; results.forEach(function (r) { var a = areaVal(r); if (a) ta += a.v; var f = feeOf(r); if (f) tf += f.v; });
-      rows.push(["합계", results.length + "필지", "", r1(ta), "", "", "", "", tf, "", "", ""]);
+      rows.push(["합계", results.length + "필지", "", r1(ta), "", "", "", "", tf, "", "", "", ""]);
       var csv = "﻿" + [head].concat(rows).map(function (a) { return a.map(function (v) { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
       var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       a.download = "토지검토_" + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
