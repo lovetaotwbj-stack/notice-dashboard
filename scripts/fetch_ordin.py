@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""자치법규정보시스템(ELIS)에서 전국 '도시계획 조례 / 군계획 조례'(현행)를 모아 data/ordin/ 에 저장합니다.
+"""전국 '도시계획 조례 / 군계획 조례'(현행)를 국가법령정보 공동활용 OPEN API(법제처)로 모아 data/ordin/ 에 저장합니다.
 
 저장 결과
-- data/ordin/index.json : 시·도 → 시·군·구 목록, 지자체별 조례 목록(조례명, 시행일, 제·개정구분 등)
-- data/ordin/<조례번호>.json : 조례 본문 (장·조·항 단위로 나눈 글)
+- data/ordin/index.json : 시·도 → 시·군·구 목록, 지자체별 조례 목록(조례명, 공포·시행일 등)
+- data/ordin/<자치법규ID>.json : 조례 본문 (장·조 단위로 나눈 글)
 
-사이트의 '전체 자치법규' 검색 화면이 내부적으로 보내는 요청을 그대로 재현합니다.
-- 시·도마다 '도시계획', '군계획'으로 검색(법규구분 = 조례, 현행)하고, 조례명이 '도시계획 조례' 또는 '군계획 조례'로
-  끝나는 것만 고릅니다.
-- 본문은 새 조례이거나 개정되어 이력 번호가 바뀐 것만 다시 읽습니다. (그래서 매일 돌려도 부담이 작습니다.)
-- 일부 시·도를 읽지 못해도 이미 저장된 그 시·도의 내용은 그대로 둡니다.
+- 인증키(OC)는 환경 변수 LAW_OC 로 받습니다. (GitHub Secrets 에 보관. 코드·로그에는 나타나지 않습니다)
+- 전국에서 '도시계획', '군계획'이 이름에 들어간 현행 조례를 검색한 뒤, 조례명이
+  '도시계획 조례' / '군계획 조례' / '도시·군계획 조례'로 끝나는 것만 고릅니다.
+- 본문은 새 조례이거나 개정되어 일련번호가 바뀐 것만 다시 읽습니다.
+- 접속이나 인증에 실패하면 기존 저장 내용은 그대로 둡니다.
 """
 import json
 import os
@@ -18,41 +18,53 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote
 
+import requests
 from bs4 import BeautifulSoup
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import fetch_minwon as fm          # 접속 방식(재시도·보안 연결·인증서 보완)을 그대로 쓴다
+import fetch_minwon as fm          # 보안 연결 보조(중간 인증서 보완, TLS 1.2 보조)를 그대로 쓴다
 
-BASE = os.environ.get("ELIS_BASE", "https://www.elis.go.kr")
-LIST_URL = BASE + "/allalr/allAlrList"
-SGG_URL = BASE + "/allalr/selectSggList"
-DETAIL_URL = BASE + "/allalr/selectAlrBdtOne"
+BASE = os.environ.get("LAW_BASE", "https://www.law.go.kr")
+SEARCH_URL = BASE + "/DRF/lawSearch.do"
+SERVICE_URL = BASE + "/DRF/lawService.do"
 
+OC = os.environ.get("LAW_OC", "").strip()
 KEYWORDS = [k.strip() for k in os.environ.get("KEYWORDS", "도시계획,군계획").split(",") if k.strip()]
-PAGE_SIZE = int(os.environ.get("PAGE_SIZE", "100"))
-MAX_PAGES = int(os.environ.get("MAX_PAGES", "10"))               # 시·도·검색어마다 안전장치
-SLEEP = float(os.environ.get("SLEEP", "0.6"))
+DISPLAY = int(os.environ.get("DISPLAY", "100"))                  # 사이트 최대값 100
+MAX_PAGES = int(os.environ.get("MAX_PAGES", "40"))
+SLEEP = float(os.environ.get("SLEEP", "0.5"))
 MAX_DETAIL = int(os.environ.get("MAX_DETAIL", "400"))            # 한 번에 본문을 새로 읽을 최대 조례 수
-ONLY = [c.strip() for c in os.environ.get("ONLY", "").split(",") if c.strip()]   # 시험용: 특정 시·도 코드만
 DATA_DIR = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
 OUT_DIR = DATA_DIR / "ordin"
 INDEX = OUT_DIR / "index.json"
-FORMAT = 1                                                        # 본문 저장 형식 번호
+FORMAT = 2                                                        # 본문 저장 형식 번호
 
 KST = timezone(timedelta(hours=9))
-# 조례명이 도시계획 / 군계획 / 도시·군계획 조례로 끝나는 것만 (위원회·시행규칙 등은 제외)
 NAME_RE = re.compile(r"(도시\s*[·ㆍ‧・.,]?\s*군\s*계획|도시\s*계획|군\s*계획)\s*조례\s*$")
-DTLS_RE = re.compile(r"fnSrchDtls\(\s*'([^']*)'\s*,\s*'([^']*)'")
+SIDO_ORDER = ["서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기", "강원", "충청북", "충북", "충청남", "충남",
+              "전북", "전라북", "전남광주", "전라남", "전남", "경상북", "경북", "경상남", "경남", "제주"]
+
+
+class ApiError(Exception):
+    pass
 
 
 def clean(s):
-    return re.sub(r"\s+", " ", (s or "").replace("\xa0", " ")).strip()
+    return re.sub(r"\s+", " ", str(s if s is not None else "").replace("\xa0", " ")).strip()
+
+
+def mask(text):
+    return str(text).replace(OC, "***") if OC else str(text)
 
 
 def to_iso(text):
-    m = re.findall(r"\d+", text or "")
+    t = str(text or "")
+    m = re.fullmatch(r"\s*(\d{4})(\d{2})(\d{2})\s*", t)
+    if m:
+        return "%s-%s-%s" % m.groups()
+    m = re.findall(r"\d+", t)
     if len(m) >= 3:
         try:
             return "%04d-%02d-%02d" % (int(m[0]), int(m[1]), int(m[2]))
@@ -69,181 +81,190 @@ def kind_of(name):
     return {"도시군계획": "도시·군계획"}.get(k, k)
 
 
-# ---------- 화면 읽기 ----------
-def page_tokens(html):
-    soup = BeautifulSoup(html, "html.parser")
-    csrf = ""
-    i = soup.find("input", {"name": "_csrf"})
-    if i and i.get("value"):
-        csrf = i["value"]
-    sidos = []
-    sel = soup.find("select", {"id": "ctpvCd"})
-    if sel:
-        for o in sel.find_all("option"):
-            v = (o.get("value") or "").strip()
-            if v:
-                sidos.append((v, clean(o.get_text())))
-    return csrf, sidos
+# ---------- 접속 ----------
+def api_get(sess, url, params):
+    """API 한 건 요청. 일시 오류는 4번까지 다시 시도한다. 오류 문구에서 인증키는 가린다."""
+    last = None
+    for i in range(4):
+        try:
+            r = sess.get(url, params=params, timeout=(10, 60), verify=getattr(sess, "ca_verify", True))
+            r.raise_for_status()
+            return r
+        except requests.RequestException as e:
+            last = mask(e)
+            print(f"    요청 실패({i + 1}/4): {last}", file=sys.stderr)
+            if fm.is_reset(e) and i >= 1:
+                sess.close()
+                fm.use_tls12(sess)
+            time.sleep(2 * (i + 1))
+    raise ApiError(f"접속하지 못했습니다: {last}")
 
 
-def chk_time():
-    return "chkTime_" + datetime.now(KST).strftime("%Y%m%d%H%M%S") + "000"
+def api_json(sess, url, params):
+    r = api_get(sess, url, dict(params, OC=OC, type="JSON"))
+    text = r.content.decode("utf-8", errors="replace")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        snippet = re.sub(r"\s+", " ", BeautifulSoup(text, "html.parser").get_text(" "))[:300]
+        if re.search(r"검증|인증|미신청|IP|도메인|권한|OC", snippet):
+            raise ApiError("인증키(OC) 또는 접속 주소 확인에 실패했습니다: " + mask(snippet))
+        raise ApiError("JSON 이 아닌 내용을 받았습니다: " + mask(snippet))
 
 
-def list_form(csrf, ctpv, kw, page):
-    return {
-        "_csrf": csrf, "curPage": str(page), "seq": "", "srchTabSe": "", "selAlrNo": "", "sortSe": "", "sortType": "",
-        "alrNo": "", "histNo": "", "artclNo": "", "attlistSn": "", "menuNm": "allalr", "chkTime": chk_time(),
-        "sidoGbn": "", "ctpvCd": ctpv, "sggCd": "", "ordnRuleSe": "00", "rvsnYmdSt": "", "rvsnYmdEnd": "",
-        "nwYn": "1", "estrevSe": "", "jrsdDeptNm": "", "srchKwd": kw, "pageSize": str(PAGE_SIZE),
-    }
+def find_key(obj, key):
+    """중첩된 JSON 안에서 처음 나오는 key 의 값을 찾는다."""
+    if isinstance(obj, dict):
+        if key in obj:
+            return obj[key]
+        for v in obj.values():
+            r = find_key(v, key)
+            if r is not None:
+                return r
+    elif isinstance(obj, list):
+        for v in obj:
+            r = find_key(v, key)
+            if r is not None:
+                return r
+    return None
 
 
-def parse_list(html):
-    """검색 결과 화면에서 (전체 건수, 조례 목록)을 읽는다."""
-    soup = BeautifulSoup(html, "html.parser")
-    total = None
-    i = soup.find("input", {"id": "listCnt"}) or soup.find("input", {"name": "listCnt"})
-    if i and (i.get("value") or "").strip().isdigit():
-        total = int(i["value"])
-    rows = []
-    for tr in soup.find_all("tr"):
-        a = tr.find("a", onclick=DTLS_RE)
-        if not a:
-            continue
-        m = DTLS_RE.search(a["onclick"])
-        tds = tr.find_all("td")
-        if len(tds) < 6:
-            continue
-        tag = tr.find("span", class_="tagset")
-        rows.append({
-            "alrNo": m.group(1), "histNo": m.group(2),
-            "org": clean(tds[0].get_text(" ")),
-            "name": clean(a.get_text(" ")),
-            "state": clean(tag.get_text()) if tag else "",
-            "date": to_iso(tds[2].get_text()),
-            "type": clean(tds[3].get_text()),
-            "revKind": clean(tds[4].get_text()),
-            "dept": clean(tds[5].get_text(" ")),
-        })
-    return total, rows
+def walk_dicts(obj):
+    """중첩된 JSON 의 모든 dict 를 문서 순서대로 돌려준다."""
+    if isinstance(obj, dict):
+        yield obj
+        for v in obj.values():
+            yield from walk_dicts(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from walk_dicts(v)
 
 
-def collect_sido(sess, csrf, code):
-    found = {}
-    for kw in KEYWORDS:
-        page, pages = 1, 1
-        while page <= min(pages, MAX_PAGES):
-            r = fm.request(sess, "POST", LIST_URL, data=list_form(csrf, code, kw, page),
-                           headers={"Referer": LIST_URL, "Origin": BASE})
-            total, rows = parse_list(fm.decode(r))
-            if page == 1:
-                pages = max(1, -(-(total or 0) // PAGE_SIZE))
-                if total is None and not rows and "자치법규" not in r.text:
-                    raise fm.SiteError("검색 결과 화면이 아닌 내용을 받았습니다.")
-            for it in rows:
-                if it["type"] and it["type"] != "조례":
-                    continue
-                kd = kind_of(it["name"])
-                if kd:
-                    it["kind"] = kd
-                    found[it["alrNo"]] = it
-            if not rows:
-                break
-            page += 1
-            time.sleep(SLEEP)
-    return list(found.values())
+def as_text(v):
+    if v is None:
+        return ""
+    if isinstance(v, list):
+        return "\n".join(as_text(x) for x in v if x is not None)
+    if isinstance(v, dict):
+        return "\n".join(as_text(x) for x in v.values())
+    s = str(v)
+    if "<" in s and ">" in s:
+        s = BeautifulSoup(s.replace("<br>", "\n").replace("<br/>", "\n"), "html.parser").get_text()
+    return s
 
 
-def get_sggs(sess, csrf, code):
-    r = fm.request(sess, "POST", SGG_URL, data={"ctpvCd": code},
-                   headers={"X-CSRF-TOKEN": csrf, "X-Requested-With": "XMLHttpRequest", "Referer": LIST_URL})
-    out = []
-    for d in r.json():
-        cd, nm = str(d.get("sggCd") or "").strip(), clean(d.get("sggNm"))
-        if cd and nm and nm != "전체":
-            out.append({"code": cd, "name": nm})
-    return out
+# ---------- 목록 ----------
+def split_org(org):
+    """'경기도 여주시' → ('경기도', '여주시'),  '경기도' → ('경기도', '')"""
+    parts = clean(org).split(" ")
+    if len(parts) == 1:
+        return parts[0], ""
+    return parts[0], " ".join(parts[1:])
 
 
-# ---------- 본문 읽기 ----------
-def _text(el):
-    for br in el.find_all("br"):
-        br.replace_with("\n")
-    return re.sub(r"[ \t\r\f\v\xa0]+", " ", el.get_text()).replace(" \n", "\n").replace("\n ", "\n").strip()
+def search_keyword(sess, kw):
+    found, total, page = {}, None, 1
+    while page <= MAX_PAGES:
+        d = api_json(sess, SEARCH_URL, {"target": "ordin", "nw": "1", "knd": "30001", "search": "1", "query": kw,
+                                        "display": str(DISPLAY), "page": str(page)})
+        if total is None:
+            t = find_key(d, "totalCnt")
+            total = int(str(t).replace(",", "")) if t is not None and str(t).replace(",", "").isdigit() else None
+        rows = []
+        for dd in walk_dicts(d):
+            if "자치법규명" in dd and "자치법규ID" in dd:
+                rows.append(dd)
+        if not rows:
+            break
+        for r in rows:
+            name = clean(r.get("자치법규명"))
+            kd = kind_of(name)
+            if not kd:
+                continue
+            kind_type = clean(r.get("자치법규종류"))
+            if kind_type and "조례" not in kind_type:
+                continue
+            ident = clean(r.get("자치법규ID"))
+            org = clean(r.get("지자체기관명"))
+            sido, sgg = split_org(org)
+            found[ident] = {
+                "alrNo": ident, "histNo": clean(r.get("자치법규일련번호")), "org": org, "name": name, "state": "현",
+                "date": to_iso(r.get("공포일자")), "enforce": to_iso(r.get("시행일자")), "type": "조례",
+                "revKind": clean(r.get("제개정구분명")), "dept": "", "kind": kd,
+                "ctpv": sido, "sgg": sgg or "000",
+                "link": "https://www.law.go.kr/ordinInfoP.do?ordinSeq=" + quote(clean(r.get("자치법규일련번호"))),
+            }
+        print(f"   '{kw}' {page}쪽: 받은 {len(rows)}건 / 누적 해당 조례 {len(found)}건")
+        if total is not None and page * DISPLAY >= total:
+            break
+        page += 1
+        time.sleep(SLEEP)
+    return found
 
 
-def parse_detail(html):
-    """조례 본문 화면에서 제목·공포 정보·본문 글을 읽는다. 본문을 찾지 못하면 None."""
-    soup = BeautifulSoup(html, "html.parser")
-    ca = soup.select_one(".policy-detail .cont-area") or soup.select_one("#bdtSrch .cont-area")
-    if ca is None:
-        return None
-    ta = soup.select_one(".policy-detail .title-area")
+# ---------- 본문 ----------
+JO_RE = re.compile(r"^\s*(제\s*\d+\s*조(?:\s*의\s*\d+)?\s*\([^)]*\)|제\s*\d+\s*조(?:\s*의\s*\d+)?)\s*(.*)$", re.S)
+
+
+def parse_detail(d):
+    """본문 조회 결과(JSON)를 화면용 글 덩어리로 바꾼다. 조문을 하나도 찾지 못하면 None."""
     head = {"title": "", "enforce": "", "promul": "", "dept": "", "tel": ""}
-    if ta:
-        t = ta.find("strong", class_="tit")
-        head["title"] = clean(t.get_text()) if t else ""
-        p = ta.find("p", class_="txt")
-        if p:
-            lines = [clean(x) for x in _text(p).split("\n") if clean(x)]
-            if lines:
-                head["enforce"] = lines[0]
-            if len(lines) > 1:
-                head["promul"] = lines[1]
-        for ln in _text(ta).split("\n"):
-            if "관리책임부서명" in ln:
-                head["dept"] = clean(ln.split(":", 1)[-1])
-            if "관리책임전화번호" in ln:
-                head["tel"] = clean(ln.split(":", 1)[-1])
+    base = None
+    for dd in walk_dicts(d):
+        if "자치법규명" in dd and ("시행일자" in dd or "공포일자" in dd):
+            base = dd
+            break
+    if base:
+        head["title"] = clean(base.get("자치법규명"))
+        ef = to_iso(base.get("시행일자"))
+        if ef:
+            head["enforce"] = "[시행 " + ef.replace("-", ".") + "]"
+        pd, pn = to_iso(base.get("공포일자")), clean(base.get("공포번호"))
+        info = clean(base.get("제개정정보"))
+        head["promul"] = " ".join(x for x in [("(" + info + ")") if info else "",
+                                              pd.replace("-", ".") if pd else "",
+                                              ("조례 제" + pn + "호") if pn else ""] if x)
+        head["dept"] = clean(base.get("담당부서명"))
+        head["tel"] = clean(base.get("전화번호"))
     blocks = []
-    for box in ca.find_all("div", recursive=False):
-        for ch in box.find_all(["p", "span", "ul", "div"], recursive=False):
-            if ch.name == "p":
-                cls = " ".join(ch.get("class") or [])
-                strong = ch.find("strong")
-                if strong and "color-jang" in " ".join(strong.get("class") or []):
-                    blocks.append({"k": "h", "t": clean(strong.get_text())})
-                    continue
-                lv = 1 if "p-01" in cls else 3 if "p-03" in cls else 2
-                b = ""
-                if strong and "color-jo" in " ".join(strong.get("class") or []):
-                    b = clean(strong.get_text())
-                    strong.extract()
-                for tag in ch.select("span.color-revtag"):
-                    tag.replace_with(" " + clean(tag.get_text()) + " ")
-                body = _text(ch)
-                if b or body:
-                    blk = {"k": "p", "lv": lv, "t": body}
-                    if b:
-                        blk["b"] = b
-                    blocks.append(blk)
-            elif ch.name == "span":
-                t = clean(ch.get_text())
-                if t:
-                    blocks.append({"k": "s", "t": t})
-            elif ch.name == "ul":
-                for li in ch.find_all("li"):
-                    t = clean(li.get_text())
-                    if t:
-                        blocks.append({"k": "p", "lv": 2, "t": "· (첨부) " + t})
-            elif ch.name == "div":
-                st = ch.find("strong")
-                if st:
-                    blocks.append({"k": "s", "t": clean(st.get_text())})
-                for li in ch.find_all("li"):
-                    t = clean(li.get_text())
-                    if t:
-                        blocks.append({"k": "p", "lv": 2, "t": "· (첨부) " + t})
-    if not blocks:
+    for dd in walk_dicts(d):
+        if "조내용" in dd:
+            body = as_text(dd.get("조내용")).strip()
+            if not body and not clean(dd.get("조제목")):
+                continue
+            flag = clean(dd.get("조문여부"))
+            if flag == "N":
+                blocks.append({"k": "h", "t": clean(body)})
+                continue
+            m = JO_RE.match(body)
+            blk = {"k": "p", "lv": 1, "t": body}
+            if m and m.group(2) is not None and m.group(1):
+                blk = {"k": "p", "lv": 1, "b": clean(m.group(1)), "t": m.group(2).strip()}
+            blocks.append(blk)
+    jo_count = len(blocks)
+    for dd in walk_dicts(d):
+        if "부칙내용" in dd:
+            body = as_text(dd.get("부칙내용")).strip()
+            if not body:
+                continue
+            title = "부칙"
+            pd, pn = to_iso(dd.get("부칙공포일자")), clean(dd.get("부칙공포번호"))
+            if pd or pn:
+                title += " (" + " ".join(x for x in [pd.replace("-", ".") if pd else "", ("제" + pn + "호") if pn else ""] if x) + ")"
+            blocks.append({"k": "s", "t": title})
+            blocks.append({"k": "p", "lv": 2, "t": body})
+    if jo_count == 0:
         return None
     return {"head": head, "blocks": blocks}
 
 
-def fetch_detail(sess, alr_no, hist_no, ctpv):
-    params = {"alrNo": alr_no, "histNo": hist_no, "menuNm": "allalr", "nwYn": "1", "ctpvCd": ctpv}
-    r = fm.request(sess, "GET", DETAIL_URL + "?" + urlencode(params), headers={"Referer": LIST_URL})
-    return parse_detail(fm.decode(r))
+def fetch_detail(sess, item):
+    params = {"target": "ordin"}
+    if item["histNo"]:
+        params["MST"] = item["histNo"]
+    else:
+        params["ID"] = item["alrNo"]
+    return parse_detail(api_json(sess, SERVICE_URL, params))
 
 
 # ---------- 저장 ----------
@@ -273,106 +294,129 @@ def detail_ok(alr_no, hist_no):
     return d.get("histNo") == hist_no and d.get("v") == FORMAT
 
 
+def sido_rank(name):
+    for i, key in enumerate(SIDO_ORDER):
+        if name.startswith(key):
+            return i, name
+    return len(SIDO_ORDER), name
+
+
 def main():
+    if not OC:
+        print("::warning title=조례 수집 실패::인증키(LAW_OC)가 설정되어 있지 않습니다. README의 'Secrets 등록' 안내를 확인해 주세요.")
+        sys.exit(1)
     now = datetime.now(KST)
     today = now.strftime("%Y-%m-%d")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    prev = load_previous()
-    prev_prov = {p["code"]: p for p in prev.get("provinces", [])}
-    prev_items = {it["alrNo"]: it for it in prev.get("items", [])}
+    prev_items = {it["alrNo"]: it for it in load_previous().get("items", [])}
 
     try:
-        sess = fm.open_session(LIST_URL)
-        html = fm.decode(fm.request(sess, "GET", LIST_URL))
+        sess = fm.open_session(BASE + "/")
     except fm.SiteError as e:
-        print(f"::warning title=조례 수집 실패::{e}")
-        print("사이트에 접속하지 못해 이번에는 기존 내용을 그대로 둡니다.")
+        print(f"::warning title=조례 수집 실패::{mask(e)}")
         sys.exit(1)
-    csrf, sidos = page_tokens(html)
-    if not sidos:
-        print("::warning title=조례 수집 실패::시·도 선택 목록을 찾지 못했습니다. 사이트 화면이 바뀌었을 수 있습니다.")
+
+    found = {}
+    try:
+        for kw in KEYWORDS:
+            print(f"== 검색어 '{kw}'")
+            found.update(search_keyword(sess, kw))
+            time.sleep(SLEEP)
+    except ApiError as e:
+        print(f"::warning title=조례 수집 실패::{mask(e)}")
+        print("이번에는 기존 내용을 그대로 둡니다.")
         sys.exit(1)
-    if ONLY:
-        sidos = [s for s in sidos if s[0] in ONLY]
+    if not found:
+        print("::warning title=조례 수집 실패::조건에 맞는 조례를 하나도 찾지 못했습니다. 검색 방식이 맞지 않을 수 있습니다.")
+        sys.exit(1)
+    sample = list(found.values())[:5]
+    print("지자체기관명 예시: " + " | ".join(f"{x['org']}→({x['ctpv']}/{x['sgg']})" for x in sample))
 
-    provinces, new_items, ok_sidos, failed = [], {}, set(), []
-    for code, name in sidos:
-        print(f"== {name}")
-        old = prev_prov.get(code, {})
-        entry = {"code": code, "name": name, "sggs": old.get("sggs", [])}
-        try:
-            entry["sggs"] = get_sggs(sess, csrf, code) or entry["sggs"]
-        except Exception as e:                     # 시·군·구 목록을 못 읽어도 조례 수집은 계속
-            print(f"    시·군·구 목록을 읽지 못했습니다: {e}", file=sys.stderr)
-        try:
-            items = collect_sido(sess, csrf, code)
-        except Exception as e:
-            failed.append(name)
-            print(f"::warning title={name} 수집 실패::{e}")
-            for it in prev_items.values():          # 이 시·도는 이전 내용을 그대로 둔다
-                if it["alrNo"][:2] == code:
-                    new_items[it["alrNo"]] = it
-            provinces.append(entry)
-            continue
-        ok_sidos.add(code)
-        print(f"   도시계획·군계획 조례 {len(items)}건")
-        for it in items:
-            o = prev_items.get(it["alrNo"])
-            it["firstSeen"] = o.get("firstSeen") if o and o.get("firstSeen") else today
-            it["ctpv"], it["sgg"] = it["alrNo"][:2], it["alrNo"][2:5]
-            new_items[it["alrNo"]] = it
-        provinces.append(entry)
-        time.sleep(SLEEP)
+    items = []
+    for it in found.values():
+        o = prev_items.get(it["alrNo"])
+        it["firstSeen"] = o.get("firstSeen") if o and o.get("firstSeen") else today
+        if o and o.get("dept") and not it["dept"]:
+            it["dept"] = o["dept"]
+        items.append(it)
 
-    # 본문: 새 조례이거나 개정되어 이력 번호가 바뀐 것만 읽는다
-    todo = [it for it in new_items.values() if not detail_ok(it["alrNo"], it["histNo"])][:MAX_DETAIL]
+    todo = [it for it in items if not detail_ok(it["alrNo"], it["histNo"])][:MAX_DETAIL]
     got = bad = streak = 0
+    shown = False
     for it in todo:
         try:
-            d = fetch_detail(sess, it["alrNo"], it["histNo"], it["ctpv"])
-        except Exception as e:
+            d = fetch_detail(sess, it)
+        except ApiError as e:
             d = None
-            print(f"    본문 요청 실패 {it['name']}: {e}", file=sys.stderr)
+            print(f"    본문 요청 실패 {it['name']}: {mask(e)}", file=sys.stderr)
+            if "인증" in str(e):
+                print(f"::warning title=조례 수집 실패::{mask(e)}")
+                break
         if not d:
             bad += 1
             streak += 1
+            if not shown:
+                shown = True
+                print("    본문 구조를 읽지 못했습니다. 응답 일부(확인용): " + mask(json.dumps(_last_raw(sess, it), ensure_ascii=False))[:800], file=sys.stderr)
             if streak >= 5:
                 print("본문 읽기가 연속 실패해 이번에는 여기서 멈춥니다. 다음 수집 때 이어서 읽습니다.", file=sys.stderr)
                 break
         else:
             streak = 0
+            if d["head"].get("dept"):
+                it["dept"] = d["head"]["dept"]
             d.update({"v": FORMAT, "alrNo": it["alrNo"], "histNo": it["histNo"], "readAt": now.strftime("%Y-%m-%d %H:%M")})
             write_json(OUT_DIR / f"{it['alrNo']}.json", d)
             got += 1
         time.sleep(SLEEP)
-    pending = sum(1 for it in new_items.values() if not detail_ok(it["alrNo"], it["histNo"]))
+    pending = sum(1 for it in items if not detail_ok(it["alrNo"], it["histNo"]))
     print(f"조례 본문: 새로 읽음 {got}건, 읽지 못함 {bad}건, 남은 대기 {pending}건")
 
-    # 더 이상 목록에 없는 조례의 본문 파일 정리 (정상 수집한 시·도만)
+    keep = {it["alrNo"] for it in items}
     for p in OUT_DIR.glob("*.json"):
-        if p.name == "index.json":
-            continue
-        if p.stem not in new_items and p.stem[:2] in ok_sidos:
+        if p.name != "index.json" and p.stem not in keep:
             p.unlink()
 
-    if not ok_sidos and prev.get("items"):
-        print("모든 시·도 수집에 실패해 기존 내용을 그대로 둡니다.")
-        sys.exit(1)
-
-    for it in new_items.values():
+    for it in items:
         it["hasText"] = detail_ok(it["alrNo"], it["histNo"])
-    items = sorted(new_items.values(), key=lambda x: (x["ctpv"], x["sgg"], x["name"]))
+    by_sido = {}
+    for it in items:
+        by_sido.setdefault(it["ctpv"], set())
+        if it["sgg"] != "000":
+            by_sido[it["ctpv"]].add(it["sgg"])
+    provinces = [{"code": s, "name": s, "sggs": [{"code": g, "name": g} for g in sorted(by_sido[s])]}
+                 for s in sorted(by_sido, key=sido_rank)]
+    items.sort(key=lambda x: (sido_rank(x["ctpv"]), x["sgg"], x["name"]))
     out = {
         "updated": now.strftime("%Y-%m-%d %H:%M"),
-        "source": "자치법규정보시스템(ELIS)",
-        "sourceUrl": BASE + "/allalr/allAlrList",
+        "source": "국가법령정보센터(법제처) 공동활용 OPEN API",
+        "sourceUrl": "https://www.law.go.kr",
         "keywords": KEYWORDS,
         "provinces": provinces,
         "items": items,
     }
     write_json(INDEX, out)
-    print(f"완료: 시·도 성공 {len(ok_sidos)}곳" + (f" / 실패 {len(failed)}곳({', '.join(failed)})" if failed else "")
-          + f" / 조례 {len(items)}건")
+    print(f"완료: 시·도 {len(provinces)}곳 / 조례 {len(items)}건")
+
+
+_RAW = {}
+
+
+def _last_raw(sess, it):
+    """본문 구조를 읽지 못했을 때 확인용으로 응답의 앞부분(키 구조)만 돌려준다."""
+    try:
+        params = {"target": "ordin", "MST": it["histNo"]} if it["histNo"] else {"target": "ordin", "ID": it["alrNo"]}
+        d = api_json(sess, SERVICE_URL, params)
+
+        def shape(o, depth=0):
+            if isinstance(o, dict):
+                return {k: shape(v, depth + 1) if depth < 3 else "…" for k, v in list(o.items())[:12]}
+            if isinstance(o, list):
+                return [shape(o[0], depth + 1)] if o else []
+            return str(o)[:30]
+        return shape(d)
+    except Exception as e:
+        return str(e)
 
 
 if __name__ == "__main__":
