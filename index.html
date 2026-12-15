@@ -85,6 +85,7 @@
   .ordin .o-p.lv2 { padding-left: 14px; }
   .ordin .o-p.lv3 { padding-left: 28px; }
   .ordin .o-p b { font-weight: 700; margin-right: 6px; }
+  .ordin .o-p a { color: var(--accent); }
 
   /* 정보창 3: 민원처리 현황 */
   .picker { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
@@ -394,7 +395,29 @@
           $dBody.appendChild(p);
         }
       });
-      $dBody.appendChild(el("div", "note", "별표·서식(첨부 파일)은 사이트 원문에서 확인해 주세요."));
+      var note = el("div", "note", "별표·서식은 사이트 원문에서 확인해 주세요.");
+      $dBody.appendChild(note);
+      loadByl().then(function (map) {
+        var list = map[it.alrNo] || [];
+        if (!list.length) return;
+        note.textContent = "별표·서식 파일은 누르면 국가법령정보센터에서 열립니다. (한글·PDF 등 원본 파일)";
+        var box = el("div", "o-byl");
+        box.appendChild(el("div", "o-s", "별표·서식 (" + list.length + ")"));
+        list.forEach(function (b) {
+          var row = el("div", "o-p");
+          var label = [(b.kind || "별표") + (b.no ? " " + String(parseInt(b.no, 10) || b.no) : ""), b.name].filter(Boolean).join(" · ");
+          if (b.file && /^https:\/\/www\.law\.go\.kr\//.test(b.file)) {
+            var a = el("a", "", label + " ↗"); a.href = b.file; a.target = "_blank"; a.rel = "noopener"; row.appendChild(a);
+          } else row.textContent = label;
+          box.appendChild(row);
+        });
+        $dBody.insertBefore(box, note);
+      });
+    }
+    var bylCache = null;
+    function loadByl() {
+      if (!bylCache) bylCache = loadJson(DIR + "_byl.json").catch(function () { return {}; });
+      return bylCache;
     }
     function openOrd(it) {
       $dTitle.textContent = it.name;
