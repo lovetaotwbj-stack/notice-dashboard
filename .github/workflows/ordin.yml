@@ -10,9 +10,15 @@ on:
     - cron: "30 3 * * *"    # 한국시간 낮 12시 30분
     - cron: "30 11 * * *"   # 한국시간 저녁 8시 30분
   workflow_dispatch:         # 수동 실행 버튼
+    inputs:
+      attempt:
+        description: "자동 재시도 횟수 (직접 실행할 때는 비워 두세요)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
+  actions: write            # 접속 실패 시 자동 재시도 예약에 필요
 
 concurrency:
   group: ordin
@@ -33,6 +39,7 @@ jobs:
         run: pip install requests beautifulsoup4 cryptography
 
       - name: 조례 수집
+        id: collect
         continue-on-error: true
         run: python scripts/fetch_ordin.py
         env:
@@ -54,3 +61,20 @@ jobs:
               sleep $((i * 3))
             done
           fi
+
+      # 사이트가 이번 접속 주소를 받아주지 않아 실패했다면, 10분 뒤 새 실행(=다른 접속 주소)을 예약합니다. (최대 4번)
+      - name: 접속 실패 시 자동 재시도
+        if: ${{ !cancelled() && steps.collect.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: |
+          n="${ATTEMPT:-0}"
+          if [ "$n" -ge 4 ]; then
+            echo "재시도를 모두 사용했습니다. 다음 예약 시각에 다시 시도합니다."
+            exit 0
+          fi
+          echo "10분 뒤 다시 시도합니다. (재시도 $((n + 1))/4)"
+          sleep 600
+          gh workflow run ordin.yml --ref "$GITHUB_REF_NAME" -f attempt=$((n + 1)) || echo "재시도 예약에 실패했습니다."
