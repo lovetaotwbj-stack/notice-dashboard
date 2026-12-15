@@ -267,6 +267,69 @@ def fetch_detail(sess, item):
     return parse_detail(api_json(sess, SERVICE_URL, params))
 
 
+
+# ---------- 별표·서식 ----------
+BYL_FILE = OUT_DIR / "_byl.json"
+
+
+def safe_link(link):
+    """링크에서 인증키(OC)를 빼고 절대 주소로 바꾼다."""
+    link = clean(link)
+    if not link:
+        return ""
+    link = re.sub(r"([?&])OC=[^&]*&?", r"\1", link).rstrip("?&")
+    if link.startswith("/"):
+        link = BASE + link
+    return link
+
+
+def collect_byl(sess, items):
+    """조례별 별표·서식 목록을 모은다. (파일 링크만. 실패해도 본문 수집에는 영향이 없다)"""
+    want = {it["histNo"]: it["alrNo"] for it in items if it["histNo"]}
+    byl, seen_rows, probe = {}, 0, None
+    for kw in KEYWORDS:
+        page, total = 1, None
+        while page <= MAX_PAGES:
+            d = api_json(sess, SEARCH_URL, {"target": "ordinbyl", "search": "2", "query": kw,
+                                            "display": str(DISPLAY), "page": str(page)})
+            if total is None:
+                t = find_key(d, "totalCnt")
+                total = int(str(t).replace(",", "")) if t is not None and str(t).replace(",", "").isdigit() else None
+            rows = [dd for dd in walk_dicts(d) if "별표명" in dd and "관련자치법규일련번호" in dd]
+            if not rows:
+                break
+            for r in rows:
+                seen_rows += 1
+                alr = want.get(clean(r.get("관련자치법규일련번호")))
+                if not alr:
+                    continue
+                if probe is None:
+                    probe = r
+                ent = {"no": clean(r.get("별표번호")), "name": clean(r.get("별표명")), "kind": clean(r.get("별표종류")),
+                       "file": safe_link(r.get("별표서식파일링크"))}
+                lst = byl.setdefault(alr, [])
+                if ent not in lst:
+                    lst.append(ent)
+            if total is not None and page * DISPLAY >= total:
+                break
+            page += 1
+            time.sleep(SLEEP)
+    print(f"별표·서식: 조회 {seen_rows}건 중 대상 조례 {len(byl)}곳 / {sum(len(v) for v in byl.values())}건")
+    if probe:
+        print("   별표 항목 예시(확인용): " + mask(json.dumps({k: str(v)[:60] for k, v in list(probe.items())[:14]}, ensure_ascii=False)))
+        link = clean(probe.get("별표서식파일링크"))
+        if link:
+            try:
+                r = api_get(sess, safe_link(link) if not link.startswith("http") else safe_link(link), {})
+                print(f"   별표 파일 확인: 형식 {r.headers.get('Content-Type', '?')} / {len(r.content)}바이트 / "
+                      f"파일명 {r.headers.get('Content-Disposition', '-')[:80]}")
+            except Exception as e:
+                print(f"   별표 파일 확인 실패: {mask(e)}", file=sys.stderr)
+    for lst in byl.values():
+        lst.sort(key=lambda x: (int(re.sub(r"\D", "", x["no"]) or 0), x["name"]))
+    write_json(BYL_FILE, byl)
+    return byl
+
 # ---------- 저장 ----------
 def load_previous():
     if INDEX.exists():
@@ -372,7 +435,12 @@ def main():
     pending = sum(1 for it in items if not detail_ok(it["alrNo"], it["histNo"]))
     print(f"조례 본문: 새로 읽음 {got}건, 읽지 못함 {bad}건, 남은 대기 {pending}건")
 
-    keep = {it["alrNo"] for it in items}
+    try:
+        collect_byl(sess, items)
+    except Exception as e:                      # 별표 수집이 실패해도 조례 본문 저장은 그대로 진행
+        print(f"::warning title=별표 수집 실패::{mask(e)}")
+
+    keep = {it["alrNo"] for it in items} | {"_byl"}
     for p in OUT_DIR.glob("*.json"):
         if p.name != "index.json" and p.stem not in keep:
             p.unlink()
