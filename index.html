@@ -78,7 +78,8 @@
   .pill.warn { background: var(--new-soft); color: var(--new); font-weight: 600; margin-left: 6px; }
   .ordin .o-head { margin: 0 0 12px; }
   .ordin .o-head .t { font-size: 16px; font-weight: 700; word-break: keep-all; }
-  .ordin .o-head .m { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .ordin .o-head .m { font-size: 14px; color: var(--text); margin-top: 4px; }
+  ul.list.flat .row { font-size: 14px; color: var(--text); margin-top: 4px; }
   .ordin .o-h { font-size: 14px; font-weight: 700; background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; margin: 14px 0 6px; }
   .ordin .o-s { font-size: 13px; font-weight: 700; color: var(--muted); margin: 14px 0 4px; }
   .ordin .o-p { font-size: 13px; line-height: 1.7; white-space: pre-line; word-break: keep-all; margin: 0 0 4px; }
@@ -442,7 +443,7 @@
       ["하천·호소·해안", /하천|저수지|호소|해안/g],
       ["문화재·보호구역", /문화재|국가유산|보호\s*구역|보호\s*지역|유적/g]
     ];
-    var DIST = /(\d[\d,]*(?:\.\d+)?)\s*(미터|킬로미터|센티미터|m|㎞|km|cm|㎝)(?![가-힣]*제곱)/g;
+    var DIST = /(\d[\d,]*(?:\.\d+)?)\s*(미터|킬로미터|센티미터|m|㎞|km|cm|㎝)(?![가-힣]*제곱|[²2㎡])/g;
     var SLOPE = /(\d+(?:\.\d+)?)\s*(도|°|퍼센트|%)/g;
     function unitOf(u) { return u === "퍼센트" ? "%" : (u === "킬로미터" || u === "km" || u === "㎞") ? "km" : (u === "센티미터" || u === "cm" || u === "㎝") ? "cm" : (u === "미터" || u === "m") ? "m" : u; }
     function shortSrc(t) { var m = /^(제\s*\d+\s*조(?:\s*의\s*\d+)?)/.exec(t || ""); if (m) return m[1].replace(/\s+/g, ""); m = /(별표\s*\d+(?:\s*의\s*\d+)?|별지\s*제?\d+호?)/.exec(t || ""); return m ? m[1].replace(/\s+/g, " ") : (t || "").slice(0, 14); }
@@ -456,34 +457,62 @@
       return t.length >= 2 && t.length <= 14 ? t : "";
     }
     function labelFor(cl, idx) {
-      var pre = cl.slice(Math.max(0, idx - 60), idx), best = null;
-      KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var m; while ((m = c[1].exec(pre))) { if (!best || m.index >= best.pos) best = { name: c[0], ci: ci, pos: m.index + Math.max(0, idx - 60) }; } });
+      var pre = cl.slice(Math.max(0, idx - 100), idx).replace(/\([^)]*\)/g, "").slice(-60), base = idx - pre.length, best = null;
+      KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var m; while ((m = c[1].exec(pre))) { if (!best || m.index >= best.pos - base) best = { name: c[0], ci: ci, pos: base + m.index }; } });
       if (best) return best;
-      var g = genericLabel(cl.slice(Math.max(0, idx - 40), idx));
-      return g ? { name: g, ci: 50, pos: Math.max(0, idx - 40) } : { name: "그 밖의 이격·거리", ci: 90, pos: Math.max(0, idx - 30) };
+      var g = genericLabel(pre.slice(-40));
+      return g ? { name: g, ci: 50, pos: Math.max(0, idx - 40) } : { name: "발전시설 설치기준", ci: 90, pos: Math.max(0, idx - 30) };
+    }
+    /* 문장 전체를 보여 주기 위한 도우미 */
+    var CITE = /\((?=[^)]*(?:법|령|규칙|제\s*\d+\s*조|별표))[^)]*\)|「[^」]*」/g;
+    var ENUM = /^\s*(?:[①-⑳㉑-㉟㉠-㉻]|\d+(?:\s*의\s*\d+)?\s*[.)]|[가-힣]\s*[.)]|\(\s*[\d가-힣]+\s*\))\s*/;
+    function nonTerm(t) { return /(?:되|며|고|서|여|면|는|은|를|을|에|로|과|와|및|또는|,|:|·)\s*$/.test(t); }
+    function tidy(s) { return s.replace(CITE, "").replace(ENUM, "").replace(/\s+/g, " ").trim(); }
+    function segs(s) {
+      var out = [], re = /[.;](?=\s|$)/g, st = 0, m;
+      while ((m = re.exec(s))) { out.push(s.slice(st, m.index + 1)); st = m.index + 1; }
+      if (st < s.length) out.push(s.slice(st));
+      return out.map(function (x) { return x.trim(); }).filter(function (x) { return x; });
     }
     function summarize(d) {
-      var rows = {}, order = [];
+      var rows = [];
+      function show(cl, pos) {
+        var from = 0;
+        if (pos > 60) { from = pos - 40; var sp = cl.indexOf(" ", from); from = (sp >= 0 && sp < pos) ? sp + 1 : pos; }
+        var t = cl.slice(from), cut = false;
+        if (t.length > 320) { var q = t.lastIndexOf(" ", 320); t = t.slice(0, q > 200 ? q : 320); cut = true; }
+        return (from > 0 ? "…" : "") + t + (cut ? "…" : "");
+      }
       function add(label, pos, cl, v, src) {
-        var from = Math.max(0, pos - 26);
-        if (from > 0) { var sp = cl.indexOf(" ", from); from = (sp >= 0 && sp < pos) ? sp + 1 : pos; }
-        var txt = cl.slice(from, pos + 78).replace(/\s+/g, " ").trim();
-        if (cl.length > pos + 78) txt += "…";
-        var id = label.name + "|" + src + "|" + cl.slice(0, 30), r = rows[id];
-        if (!r) { r = rows[id] = { cat: label.name, ci: label.ci, text: txt, vals: [], src: src }; order.push(id); }
+        var key = cl.slice(0, 30), r = null;
+        for (var i = 0; i < rows.length; i++) {
+          var x = rows[i];
+          if (x.cat === label.name && x.src === src && (x.cl.indexOf(key) >= 0 || cl.indexOf(x.cl.slice(0, 30)) >= 0)) { r = x; break; }
+        }
+        if (!r) { r = { cat: label.name, ci: label.ci, cl: cl, text: show(cl, pos), vals: [], src: src }; rows.push(r); }
+        else if (cl.length > r.cl.length) { r.cl = cl; r.text = show(cl, pos); }
         if (r.vals.indexOf(v) < 0) r.vals.push(v);
       }
       function feed(lines, src) {
-        (lines || []).forEach(function (raw) {
-          var line = raw.replace(/\([^)]*\)/g, "").replace(/「[^」]*」/g, "");
-          line.split(/(?<=[.;])\s+|(?<=다)\.\s*/).forEach(function (cl) {
-            if (!cl || cl.length < 6) return;
+        var raws = lines || [];
+        raws.forEach(function (raw, i) {
+          var parts = segs(tidy(raw));
+          if (!parts.length) return;
+          var last = parts.length - 1, k = i + 1, n = 0;      // 문장이 다음 줄로 이어지면(…두되 / …하며) 뒤 줄까지 붙인다
+          while (nonTerm(parts[last]) && k < raws.length && n < 2 && (lvOf(raws[k]) > lvOf(raw) || lvOf(raws[k]) === 0)) {
+            parts[last] += " " + tidy(raws[k]); k++; n++;
+          }
+          parts.forEach(function (cl) {
+            if (cl.length < 6) return;
             var m, prev = null, prevIdx = -1;
-            if (/이격|거리/.test(cl)) {
+            if (/이격|거리|떨어|띄|부터/.test(cl)) {
               DIST.lastIndex = 0;
               while ((m = DIST.exec(cl))) {
-                var near = cl.slice(Math.max(0, m.index - 36), m.index + m[0].length + 40);
-                if (!/이격|거리/.test(near) && !(prevIdx >= 0 && m.index - prevIdx <= 140)) continue;   // 이격·거리와 떨어진 숫자(높이 등)는 제외
+                var end = m.index + m[0].length;
+                var before = cl.slice(Math.max(0, m.index - 36), m.index), after = cl.slice(end, end + 40);
+                if (/높이|지표|지면|지반|바닥|두께|깊이|너비|폭/.test(cl.slice(Math.max(0, m.index - 14), m.index))) continue;   // 높이·폭 등은 제외
+                var near = /이격|거리|떨어|띄/.test(before + after) || /부터/.test(before.slice(-24));
+                if (!near && !(prevIdx >= 0 && m.index - prevIdx <= 140)) continue;   // 이격·거리와 떨어진 숫자는 제외
                 var lb = labelFor(cl, m.index);
                 if (lb.ci === 90 && prev) lb = prev;               // 같은 조항 안에서 앞의 기준이 이어지는 경우(면적별 거리 등)
                 else prev = lb;
@@ -504,16 +533,15 @@
           feed(g.lines, shortSrc(b.name));
         });
       });
-      var out = order.map(function (k) { return rows[k]; });
-      out.sort(function (x, y) { return x.ci - y.ci || (x.cat < y.cat ? -1 : x.cat > y.cat ? 1 : 0); });
-      return out;
+      rows.sort(function (x, y) { return x.ci - y.ci || (x.cat < y.cat ? -1 : x.cat > y.cat ? 1 : 0); });
+      return rows;
     }
     function renderSummary(box, rows) {
       var wrap = el("div", "sum");
       var shown = {};
       rows.forEach(function (r) {
         shown[r.cat] = (shown[r.cat] || 0) + 1;
-        if (shown[r.cat] > 2) return;
+        if (shown[r.cat] > 3) return;
         var row = el("div", "sr");
         row.appendChild(el("div", "k", r.cat));
         var v = el("div", "v"), tx = el("span", "tx", r.text); v.appendChild(tx);
