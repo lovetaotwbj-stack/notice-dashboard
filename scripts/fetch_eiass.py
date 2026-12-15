@@ -25,6 +25,7 @@ from bs4 import BeautifulSoup
 
 SITE = "https://www.eiass.go.kr"
 PAGE_URL = SITE + "/biz/base/info/perList.do?menu=biz&biz_gubn=M"
+DETAIL_URL = SITE + "/biz/base/info/perInfo.do"                   # 사업 상세 화면 (사업시행자명을 여기서 읽는다)
 API_URL = SITE + "/searchApi/search.do"
 VIEW_NAME = "/eiass/user/biz/base/info/searchListPer_searchApi"   # 사이트 화면이 지정하는 결과 화면 이름
 
@@ -32,6 +33,7 @@ QUERY = os.environ.get("QUERY", "태양광").strip()
 LOOKBACK_DAYS = int(os.environ.get("LOOKBACK_DAYS", "30"))        # 접수일 기준 며칠 전까지 담을지
 MAX_PAGES = int(os.environ.get("MAX_PAGES", "80"))                # 안전장치: 이 쪽수를 넘으면 중단
 LIST_COUNT = int(os.environ.get("LIST_COUNT", "10"))              # 쪽당 건수 (사이트 기본값 10)
+MAX_DETAIL = int(os.environ.get("MAX_DETAIL", "80"))              # 한 번에 상세 화면을 읽을 최대 사업 수
 SLEEP = float(os.environ.get("SLEEP", "1.0"))                     # 요청 사이 대기(초)
 STOP_AFTER_OLD_PAGES = int(os.environ.get("STOP_AFTER_OLD_PAGES", "2"))   # 기간 밖 쪽이 연속 몇 번이면 멈출지
 # 진행구분: 화면의 체크박스와 같은 뜻. 초안(CHOAN) / 평가서=0, 재협의=A, 변경협의=B (BONAN)
@@ -162,6 +164,38 @@ def parse_page(html):
             "status": cells.get("진행현황", ""),
         })
     return total, rows
+
+
+def parse_operator(html):
+    """상세 화면에서 '사업시행자명'을 읽는다. 여러 명이면 쉼표로 잇는다. 화면 구조가 다르면 None."""
+    soup = BeautifulSoup(html, "html.parser")
+    if "사업코드" not in soup.get_text(" "):
+        return None                       # 상세 화면이 아닌 내용(차단 안내 등)
+    names = []
+    for th in soup.find_all("th"):
+        if th.get_text(" ", strip=True) != "사업시행자명":
+            continue
+        td = th.find_next_sibling("td")
+        if td:
+            v = re.sub(r"\s+", " ", td.get_text(" ", strip=True).replace("\xa0", " ")).strip()
+            if v and v not in names:
+                names.append(v)
+    return ", ".join(names)               # 시행자 칸이 비어 있으면 "" (읽기는 성공)
+
+
+def fetch_operator(session, per_cd, seq):
+    """사업 하나의 상세 화면을 읽어 사업시행자명을 돌려준다. 읽지 못하면 None."""
+    headers = {"Referer": PAGE_URL, "Origin": SITE}
+    for i in range(2):
+        try:
+            r = session.post(DETAIL_URL, data={"PER_CD": per_cd, "REVIRPT_SEQ": seq}, headers=headers,
+                             timeout=(10, 40), verify=getattr(session, "ca_verify", True))
+            r.raise_for_status()
+            return parse_operator(decode(r))
+        except requests.RequestException as e:
+            print(f"  상세 요청 실패({i + 1}/2) {per_cd}: {e}", file=sys.stderr)
+            time.sleep(2)
+    return None
 
 
 def load_previous():
@@ -338,6 +372,8 @@ def main():
     items = []
     for r in collected.values():
         old = prev_items.get(r["id"])
+        if old and "operator" in old:
+            r["operator"] = old["operator"]       # 이미 읽은 시행자명은 다시 읽지 않는다
         if old and old.get("firstSeen"):
             r["firstSeen"] = old["firstSeen"]
             if (old.get("status"), old.get("done")) != (r["status"], r["done"]):
@@ -347,6 +383,25 @@ def main():
             # 처음 실행할 때는 과거 사업이 전부 NEW가 되지 않도록 접수일을 기준으로 한다
             r["firstSeen"] = min(today, r["receipt"]) if (first_run and r["receipt"]) else today
         items.append(r)
+
+    # 사업시행자명: 아직 못 읽은 사업만 상세 화면에서 읽는다. 실패해도 목록 수집은 성공으로 처리하고 다음에 다시 시도한다.
+    todo = [x for x in items if "operator" not in x][:MAX_DETAIL]
+    got = bad = streak = 0
+    for x in todo:
+        name = fetch_operator(session, x["perCd"], x["seq"])
+        if name is None:
+            bad += 1
+            streak += 1
+            if streak >= 3:
+                print("상세 화면 읽기가 연속 실패해 이번에는 여기서 멈춥니다. 다음 수집 때 이어서 읽습니다.", file=sys.stderr)
+                break
+        else:
+            streak = 0
+            x["operator"] = name
+            got += 1
+        time.sleep(SLEEP)
+    print(f"사업시행자명: 새로 읽음 {got}건, 읽지 못함 {bad}건, 남은 대기 {sum(1 for x in items if 'operator' not in x)}건")
+
     items.sort(key=lambda x: (x["receipt"], int(x["seq"]) if x["seq"].isdigit() else 0), reverse=True)
 
     out = {
