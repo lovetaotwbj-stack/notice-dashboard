@@ -1,0 +1,56 @@
+name: 조례 수집
+
+# 정보창 1의 '시행중 조례'(전국 도시계획·군계획 조례)를 자치법규정보시스템(ELIS)에서 모읍니다.
+# 조례는 자주 바뀌지 않아서 하루 3번만 확인하고, 새로 생기거나 개정된 조례의 본문만 다시 읽습니다.
+# (접속이 막힌 날에도 다음 확인 때 이어서 읽습니다.)
+
+on:
+  schedule:
+    - cron: "30 18 * * *"   # 한국시간 오전 3시 30분
+    - cron: "30 3 * * *"    # 한국시간 낮 12시 30분
+    - cron: "30 11 * * *"   # 한국시간 저녁 8시 30분
+  workflow_dispatch:         # 수동 실행 버튼
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ordin
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 라이브러리 설치
+        run: pip install requests beautifulsoup4 cryptography
+
+      - name: 조례 수집
+        continue-on-error: true
+        run: python scripts/fetch_ordin.py
+        env:
+          KEYWORDS: "도시계획,군계획"
+          INSECURE_SSL: "N"
+
+      - name: 변경된 데이터 저장
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "notice-bot"
+          git config user.email "notice-bot@users.noreply.github.com"
+          git add data/ordin
+          if git diff --cached --quiet; then
+            echo "변경 없음"
+          else
+            git commit -m "조례 데이터 갱신 $(TZ=Asia/Seoul date +'%Y-%m-%d %H:%M')"
+            for i in 1 2 3 4 5; do
+              git pull --rebase && git push && break
+              sleep $((i * 3))
+            done
+          fi
