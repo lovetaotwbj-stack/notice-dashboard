@@ -226,10 +226,10 @@
       </div>
       <div class="scroll p4-res" id="p4-res" hidden>
         <table class="tbl p4-tbl">
-          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적(도형계산·참고)</th><th scope="col">공시지가</th><th scope="col">용도지역·지구</th><th scope="col">다른 법령 등에 따른 지역·지구 등</th></tr></thead>
+          <thead><tr><th scope="col">지번</th><th scope="col">지목</th><th scope="col">면적(㎡)</th><th scope="col">소유구분</th><th scope="col">공시지가</th><th scope="col">용도지역·지구</th><th scope="col">다른 법령 등에 따른 지역·지구 등</th></tr></thead>
           <tbody id="p4-tb"></tbody>
         </table>
-        <div class="sm p4-note">행을 누르면 세부 속성과 외부 확인 링크가 열립니다. 면적은 도형으로 계산한 값이라 지적공부와 다를 수 있습니다. 소유자·근저당·생태자연도는 이 화면에서 확인할 수 없어 외부 링크로 안내합니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요.</div>
+        <div class="sm p4-note">행을 누르면 세부 속성과 외부 확인 링크가 열립니다. 면적·지목·소유구분은 토지(임야)대장 자료이며 기준일을 함께 표시합니다. 소유자 이름·근저당·생태자연도는 이 화면에서 확인할 수 없어 외부 링크로 안내합니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요.</div>
       </div>
     </div>
   </section>
@@ -1111,7 +1111,7 @@
     function call(op, params) {
       if (demo) return Promise.resolve(mock(op, params));
       var p = {}; Object.keys(params).forEach(function (k) { p[k] = params[k]; });
-      p.key = KEY; p.domain = DOMAIN; p.format = "json"; p.errorformat = "json";
+      p.key = KEY; p.domain = DOMAIN; p.format = "json"; if (op.indexOf("ned/") !== 0) p.errorformat = "json";
       var url = API + op + "?" + qs(p);
       var viaJsonp = function () { return jsonp(url); };
       if (useJsonp) return viaJsonp();
@@ -1175,6 +1175,30 @@
       }
       return one("PARCEL").then(function (c) { return c.length ? c : one("ROAD"); });   // 지번으로 못 찾으면 도로명 주소로 다시 찾는다
     }
+    /* 토지(임야)대장: 공부상 면적·지목·소유구분 (소유자 이름은 제공되지 않음) */
+    function findRows(o, out) {
+      out = out || [];
+      if (Array.isArray(o)) o.forEach(function (x) { findRows(x, out); });
+      else if (o && typeof o === "object") {
+        if ("lndpclAr" in o || "posesnSeCodeNm" in o) out.push(o);
+        else Object.keys(o).forEach(function (k) { findRows(o[k], out); });
+      }
+      return out;
+    }
+    function loadReg(pnu, out) {
+      if (!pnu) { out.regNote = "대장 조회 불가(고유번호 없음)"; return Promise.resolve(); }
+      return call("ned/data/ladfrlList", { pnu: pnu, numOfRows: 10, pageNo: 1 }).then(function (d) {
+        var er = (d && d.response && d.response.status === "ERROR" && d.response.error) || (d && d.error);
+        if (er) { var e = new Error((er.code || "ERROR") + (er.text ? " · " + er.text : "")); e.code = er.code; throw e; }
+        var rows = findRows(d);
+        if (!rows.length) { out.regNote = "대장 정보 없음"; return; }
+        rows.sort(function (a, b) { return String(b.lastUpdtDt || "").localeCompare(String(a.lastUpdtDt || "")); });
+        out.reg = rows[0]; if (rows.length > 1) out.regNote = "대장 정보 " + rows.length + "건 중 최신 기준일 자료 표시";
+      }).catch(function (e) {
+        if (e && e.code === "OVER_REQUEST_LIMIT") throw e;
+        out.regNote = "대장 조회 실패: " + ((e && e.message) || "오류");
+      });
+    }
     function review(p) {
       var c = p.cands[p.sel], out = { q: p.q, addr: c.addr, miss: 0, hits: [], err: "" };
       var q0 = { service: "data", request: "GetFeature", version: "2.0", data: "LP_PA_CBND_BUBUN", size: 1, crs: "EPSG:4326", geometry: "true", attribute: "true" }; if (c.pnu) q0.attrFilter = "pnu:=:" + c.pnu; else q0.geomFilter = "POINT(" + c.x + " " + c.y + ")";
@@ -1186,6 +1210,7 @@
           var jb = String(pr.jibun || ""), mk = /([가-힣])$/.exec(jb);
           out.jimok = mk ? (JIMOK[mk[1]] || mk[1]) : "-"; out.area = polys.length ? areaOf(polys) : null;
           out.jiga = pr.jiga ? Number(pr.jiga) : null; out.jigaYear = pr.gosi_year || "";
+          return loadReg(c.pnu || pr.pnu, out).then(function () {
           if (!flt) { out.err = "필지 도형을 받지 못해 규제 구역은 조회하지 못했습니다"; return out; }
           out.approx = flt.approx;
           return pool(L.map(function (ly) {
@@ -1195,6 +1220,7 @@
                 .catch(function (e) { if (e && FATAL[e.code]) throw e; out.miss++; (out.fail = out.fail || []).push(ly.name); });
             };
           }), 6).then(function () { return out; });
+          });
         });
     }
 
@@ -1264,13 +1290,26 @@
         var a = el("td", "t"); a.appendChild(el("div", "", r.addr)); if (r.err) a.appendChild(el("div", "sub bad", r.err));
         if (r.approx) a.appendChild(el("div", "sub", "도형이 복잡해 사각 범위로 조회(실제보다 넓게 잡힐 수 있음)"));
         tr.appendChild(a);
-        var d1 = el("td", "p4-c", r.jimok || "-"); d1.setAttribute("data-label", "지목"); tr.appendChild(d1);
-        var d2 = el("td", "p4-c", r.area != null ? won(r.area) + "㎡" : "-"); d2.setAttribute("data-label", "면적"); tr.appendChild(d2);
+        var g = r.reg || null;
+        var d1 = el("td", "p4-c", (g && g.lndcgrCodeNm) || r.jimok || "-"); d1.setAttribute("data-label", "지목"); tr.appendChild(d1);
+        var d2 = el("td", "p4-c"); d2.setAttribute("data-label", "면적");
+        if (g && g.lndpclAr != null && g.lndpclAr !== "") { d2.appendChild(document.createTextNode(won(Number(g.lndpclAr)) + "㎡")); if (g.regstrSeCodeNm) d2.appendChild(el("div", "sub", g.regstrSeCodeNm + " 기준")); }
+        else if (r.area != null) { d2.appendChild(document.createTextNode("약 " + won(r.area) + "㎡")); d2.appendChild(el("div", "sub bad", "도형 계산값(공부상 아님)")); }
+        else d2.textContent = "-";
+        tr.appendChild(d2);
+        var d4 = el("td", "p4-c"); d4.setAttribute("data-label", "소유구분");
+        if (g && g.posesnSeCodeNm) {
+          d4.appendChild(el("b", "", g.posesnSeCodeNm));
+          var cn = Number(g.cnrsPsnCo); if (cn > 1) d4.appendChild(document.createTextNode(" · 공유 " + cn + "명"));
+          if (g.lastUpdtDt) d4.appendChild(el("div", "sub", "기준일 " + g.lastUpdtDt));
+        } else d4.appendChild(el("span", "dash", "-"));
+        if (r.regNote) d4.appendChild(el("div", "sub", r.regNote));
+        tr.appendChild(d4);
         var d3 = el("td", "p4-c", r.jiga ? won(r.jiga) + "원" : "-"); d3.setAttribute("data-label", "공시지가"); tr.appendChild(d3);
         if (!r.err) { tr.appendChild(cell(r, ["zone", "dist"], "용도지역·지구")); tr.appendChild(cell(r, ["farm", "env", "heri", "risk"], "다른 법령 등에 따른 지역·지구 등")); }
         else { var e = el("td", "", ""); e.colSpan = 2; tr.appendChild(e); }
         $tb.appendChild(tr);
-        var xr = el("tr", "p4-xr"); xr.hidden = true; var xd = el("td", ""); xd.colSpan = 6;
+        var xr = el("tr", "p4-xr"); xr.hidden = true; var xd = el("td", ""); xd.colSpan = 7;
         var box = el("div", "p4-more");
         box.appendChild(el("div", "h", "여기서 확인할 수 없는 것 — 아래에서 직접 확인"));
         var lk = el("div", "lnks");
@@ -1312,10 +1351,10 @@
 
     /* ---- CSV ---- */
     $csv.addEventListener("click", function () {
-      var head = ["입력", "지번주소", "지목", "면적(㎡·도형계산 참고)", "공시지가(원/㎡)", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "비고"];
+      var head = ["입력", "지번주소", "지목", "면적(㎡)", "면적 출처", "소유구분", "공유인원", "공시지가(원/㎡)", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "비고"];
       var rows = results.map(function (r) {
         var g = function (gs) { return r.hits.filter(function (h) { return gs.indexOf(h.ly.g) >= 0; }).map(nameOf).join(" / "); };
-        return [r.q, r.addr, r.jimok || "", r.area != null ? r.area : "", r.jiga || "", g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
+        return [r.q, r.addr, (r.reg && r.reg.lndcgrCodeNm) || r.jimok || "", (r.reg && r.reg.lndpclAr) || (r.area != null ? r.area : ""), (r.reg && r.reg.lndpclAr) ? "토지(임야)대장" : "도형 계산(참고)", (r.reg && r.reg.posesnSeCodeNm) || "", (r.reg && r.reg.cnrsPsnCo) || "", r.jiga || "", g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
       });
       var csv = "﻿" + [head].concat(rows).map(function (a) { return a.map(function (v) { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
       var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -1335,6 +1374,7 @@
         var x0 = 127.2 + (hash(pnu) % 500) / 10000, y0 = 36.3 + (hash(pnu + "y") % 500) / 10000, dx = 0.0004, dy = 0.0003;
         return { response: { status: "OK", result: { featureCollection: { features: [{ properties: { pnu: pnu, jibun: (hash(pnu) % 900 + 1) + "-" + (hash(pnu) % 9 + 1) + ["전", "답", "임", "대"][hash(pnu) % 4], gosi_year: "2025", jiga: String(8000 + hash(pnu) % 90000) }, geometry: { type: "Polygon", coordinates: [[[x0, y0], [x0 + dx, y0], [x0 + dx, y0 + dy], [x0, y0 + dy], [x0, y0]]] } }] } } } };
       }
+      if (op === "ned/data/ladfrlList") { var hh = hash(p.pnu); return { ladfrlVOList: { totalCount: "1", ladfrlVOList: [{ pnu: p.pnu, lndcgrCodeNm: ["전", "답", "임야", "대"][hh % 4], lndpclAr: String(300 + hh % 4000) + ".5", regstrSeCodeNm: hh % 4 === 2 ? "임야대장" : "토지대장", posesnSeCodeNm: ["개인", "법인", "국유지", "종중"][hh % 4], cnrsPsnCo: String(1 + hh % 3), lastUpdtDt: "2025-10-0" + (1 + hh % 8) }] } }; }
       var hit = /UQ11[1-4]/.test(p.data) ? /UQ113|UQ112/.test(p.data) && h2 % 2 === 0 : h2 % 5 === 0;
       return { response: { status: hit ? "OK" : "NOT_FOUND", result: hit ? { featureCollection: { features: [{ properties: { uname: /UQ113/.test(p.data) ? "농림지역" : "계획관리지역", dyear: "2025" } }] } } : undefined } };
     }
