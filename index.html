@@ -139,6 +139,9 @@
   .lchip.zone { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .lchip.dist, .lchip.farm, .lchip.env, .lchip.heri, .lchip.risk { background: var(--new-soft); color: var(--new); }
   .lchip.fail { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+  .p4-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .p4-saved input { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; width: 240px; max-width: 100%; }
+  .p4-saved select { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; max-width: 100%; }
   .p4-links { border-top: 1px solid var(--line); padding-top: 10px; }
   .p4-links .h { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
   .p4-links .lnks { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -227,6 +230,14 @@
         <button class="btn" id="p4-clear" type="button">모두 지우기</button>
         <button class="btn" id="p4-csv" type="button" hidden>CSV 저장</button>
         <span class="p4-prog" id="p4-prog" role="status"></span>
+      </div>
+      <div class="p4-saved">
+        <input id="p4-name" type="text" maxlength="30" autocomplete="off" placeholder="저장 이름 예: 예산군 몽곡리 검토" aria-label="저장 이름">
+        <button class="btn" id="p4-save" type="button">현재 목록 저장</button>
+        <select id="p4-saved-sel" aria-label="저장된 목록"></select>
+        <button class="btn" id="p4-load" type="button">불러오기</button>
+        <button class="btn" id="p4-del" type="button">삭제</button>
+        <span class="p4-prog" id="p4-saved-msg" role="status"></span>
       </div>
       <div class="scroll p4-res" id="p4-res" hidden>
         <table class="tbl p4-tbl">
@@ -1377,6 +1388,44 @@
       var hit = /UQ11[1-4]/.test(p.data) ? /UQ113|UQ112/.test(p.data) && h2 % 2 === 0 : h2 % 5 === 0;
       return { response: { status: hit ? "OK" : "NOT_FOUND", result: hit ? { featureCollection: { features: [{ properties: { uname: /UQ113/.test(p.data) ? "농림지역" : "계획관리지역", dyear: "2025" } }] } } : undefined } };
     }
+    /* ---- 저장한 주소 목록 (이 브라우저에만 저장되고 다른 사용자에게는 보이지 않음. 조회 결과는 저장하지 않음) ---- */
+    (function () {
+      var $name = document.getElementById("p4-name"), $sel = document.getElementById("p4-saved-sel"), $msg = document.getElementById("p4-saved-msg");
+      var delArmed = false, timer;
+      function read() { try { var v = JSON.parse(localStorage.getItem("p4-saved") || "[]"); return Array.isArray(v) ? v.filter(function (x) { return x && typeof x.name === "string" && Array.isArray(x.addrs); }) : []; } catch (e) { return []; } }
+      function write(v) { try { localStorage.setItem("p4-saved", JSON.stringify(v)); return true; } catch (e) { return false; } }
+      function say(t) { $msg.textContent = t; clearTimeout(timer); timer = setTimeout(function () { $msg.textContent = ""; }, 4000); }
+      function fill(sel) {
+        var v = read(); $sel.textContent = "";
+        if (!v.length) { var o0 = el("option", "", "저장된 목록 없음"); o0.value = ""; $sel.appendChild(o0); }
+        v.forEach(function (x) { var o = el("option", "", x.name + " · " + x.addrs.length + "건"); o.value = x.name; $sel.appendChild(o); });
+        if (sel) $sel.value = sel;
+      }
+      document.getElementById("p4-save").addEventListener("click", function () {
+        if (!items.length) { say("저장할 주소가 없습니다."); return; }
+        var nm = $name.value.replace(/\s+/g, " ").trim().slice(0, 30) || (new Date().toISOString().slice(0, 10) + " 목록");
+        var v = read().filter(function (x) { return x.name !== nm; });
+        v.unshift({ name: nm, addrs: items.map(function (x) { return x.q; }), at: Date.now() });
+        v = v.slice(0, 30);
+        if (!write(v)) { say("저장하지 못했습니다. 브라우저 설정을 확인해 주세요."); return; }
+        fill(nm); say("저장했습니다: " + nm);
+      });
+      document.getElementById("p4-load").addEventListener("click", function () {
+        var f = read().filter(function (x) { return x.name === $sel.value; })[0];
+        if (!f) { say("불러올 목록이 없습니다."); return; }
+        items = f.addrs.slice(0, 100).map(function (q) { return { q: String(q), cands: null, sel: 0, note: "" }; });
+        results = []; saveList(); renderList(); renderTable(); $prog.textContent = ""; $name.value = f.name;
+        say("불러왔습니다. 검토시작을 누르면 최신 정보로 다시 조회합니다.");
+      });
+      var $del = document.getElementById("p4-del");
+      $del.addEventListener("click", function () {
+        if (!$sel.value) { say("삭제할 목록이 없습니다."); return; }
+        if (!delArmed) { delArmed = true; $del.textContent = "한 번 더 누르면 삭제"; setTimeout(function () { delArmed = false; $del.textContent = "삭제"; }, 3000); return; }
+        delArmed = false; $del.textContent = "삭제";
+        write(read().filter(function (x) { return x.name !== $sel.value; })); fill(); say("삭제했습니다.");
+      });
+      fill();
+    })();
     (function () {
       var box = document.getElementById("p4-lnks");
       var cp = el("button", "btn", "주소 복사"); cp.type = "button";
