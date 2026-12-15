@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>태양광 정보 모니터링 대시보드</title>
+<title>BayWa r.e. Korea Solar 정보 모니터링 대시보드</title>
 <style>
   :root {
     --bg: #f5f6f8; --card: #ffffff; --text: #1c2430; --muted: #667085; --line: #e3e7ee;
@@ -97,6 +97,16 @@
   .o-solar .ctx { font-size: 12px; color: var(--muted); margin: 6px 0 0; padding-left: 0; word-break: keep-all; }
   .o-solar .ln { font-size: 13px; line-height: 1.7; margin: 0 0 2px; word-break: keep-all; white-space: pre-line; }
   .o-solar .grp { border-left: 2px solid var(--line); padding-left: 10px; margin: 4px 0 8px; }
+  .o-solar .sum { margin: 8px 0 0; }
+  .o-solar .sr { display: grid; grid-template-columns: 112px 1fr; gap: 2px 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.6; }
+  .o-solar .sr:first-child { border-top: 0; }
+  .o-solar .sr .k { font-weight: 700; word-break: keep-all; }
+  .o-solar .sr .v .tx { word-break: keep-all; }
+  .o-solar .sr .v .src2 { display: block; font-size: 10px; color: var(--muted); opacity: .85; margin-top: 1px; }
+  .o-solar .chip { display: inline-block; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 8px; margin-left: 6px; white-space: nowrap; }
+  .o-solar .tog { margin-top: 10px; }
+  .o-solar .sfull { margin-top: 6px; }
+  @media (max-width: 560px) { .o-solar .sr { grid-template-columns: 1fr; } }
   .o-solar mark { background: var(--new-soft); color: inherit; border-radius: 3px; padding: 0 2px; }
   .pill.sol { background: var(--accent-soft); color: var(--accent); font-weight: 600; margin-left: 6px; }
 
@@ -150,7 +160,7 @@
 </head>
 <body>
 <header>
-  <h1>태양광 정보 모니터링 대시보드</h1>
+  <h1>BayWa r.e. Korea Solar 정보 모니터링 대시보드</h1>
   <span class="sub" id="today"></span>
   <span class="demo" id="demo" hidden>샘플 데이터 미리보기</span>
 </header>
@@ -419,28 +429,130 @@
         box.appendChild(gd);
       });
     }
+    /* 거리·경사 기준을 항목별로 한눈에 요약 (원문 발췌에서 자동으로 뽑음)
+       1차: ‘태양광’ 또는 ‘발전시설’이 확인된 조문(별표는 해당 항목) 안에서만 찾는다.
+       2차: 그 안에서 ‘이격’ 또는 ‘거리’ 가까이에 거리 숫자·단위(미터 등)가 든 조항만 가져온다.
+       무엇으로부터의 거리인지(주택, 도로, 자연취락지구 …)는 글에서 읽어 항목 이름으로 삼는다. (정해진 항목에 한정하지 않음) */
+    var ANCH = /태양광|발전\s*시설/;
+    var KNOWN = [
+      ["주택·주거밀집지역", /주거\s*밀집\s*지역|주택/g],
+      ["도로", /도로|주진입로/g],
+      ["자연취락지구", /자연\s*취락\s*지구/g],
+      ["관광지", /관광/g],
+      ["하천·호소·해안", /하천|저수지|호소|해안/g],
+      ["문화재·보호구역", /문화재|국가유산|보호\s*구역|보호\s*지역|유적/g]
+    ];
+    var DIST = /(\d[\d,]*(?:\.\d+)?)\s*(미터|킬로미터|센티미터|m|㎞|km|cm|㎝)(?![가-힣]*제곱)/g;
+    var SLOPE = /(\d+(?:\.\d+)?)\s*(도|°|퍼센트|%)/g;
+    function unitOf(u) { return u === "퍼센트" ? "%" : (u === "킬로미터" || u === "km" || u === "㎞") ? "km" : (u === "센티미터" || u === "cm" || u === "㎝") ? "cm" : (u === "미터" || u === "m") ? "m" : u; }
+    function shortSrc(t) { var m = /^(제\s*\d+\s*조(?:\s*의\s*\d+)?)/.exec(t || ""); if (m) return m[1].replace(/\s+/g, ""); m = /(별표\s*\d+(?:\s*의\s*\d+)?|별지\s*제?\d+호?)/.exec(t || ""); return m ? m[1].replace(/\s+/g, " ") : (t || "").slice(0, 14); }
+    function genericLabel(pre) {
+      var m = /([가-힣A-Za-z0-9·ㆍ]+(?:\s[가-힣A-Za-z0-9·ㆍ]+)?)\s*(?:의\s*)?(?:경계\s*)?(?:으로부터|로부터|부터|에서)\s*(?:직선\s*)?(?:거리\s*)?(?:가\s*)?$/.exec(pre);
+      if (!m) return "";
+      var t = m[1].replace(/(?:직선|이상|이하|이내|인|및|또는)$/, "").trim().replace(/의$/, "");
+      var w = t.split(/\s+/);
+      if (w.length === 2 && /[은는이가을를]$/.test(w[0])) t = w[1];
+      t = t.replace(/의$/, "");
+      return t.length >= 2 && t.length <= 14 ? t : "";
+    }
+    function labelFor(cl, idx) {
+      var pre = cl.slice(Math.max(0, idx - 60), idx), best = null;
+      KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var m; while ((m = c[1].exec(pre))) { if (!best || m.index >= best.pos) best = { name: c[0], ci: ci, pos: m.index + Math.max(0, idx - 60) }; } });
+      if (best) return best;
+      var g = genericLabel(cl.slice(Math.max(0, idx - 40), idx));
+      return g ? { name: g, ci: 50, pos: Math.max(0, idx - 40) } : { name: "그 밖의 이격·거리", ci: 90, pos: Math.max(0, idx - 30) };
+    }
+    function summarize(d) {
+      var rows = {}, order = [];
+      function add(label, pos, cl, v, src) {
+        var from = Math.max(0, pos - 26);
+        if (from > 0) { var sp = cl.indexOf(" ", from); from = (sp >= 0 && sp < pos) ? sp + 1 : pos; }
+        var txt = cl.slice(from, pos + 78).replace(/\s+/g, " ").trim();
+        if (cl.length > pos + 78) txt += "…";
+        var id = label.name + "|" + src + "|" + cl.slice(0, 30), r = rows[id];
+        if (!r) { r = rows[id] = { cat: label.name, ci: label.ci, text: txt, vals: [], src: src }; order.push(id); }
+        if (r.vals.indexOf(v) < 0) r.vals.push(v);
+      }
+      function feed(lines, src) {
+        (lines || []).forEach(function (raw) {
+          var line = raw.replace(/\([^)]*\)/g, "").replace(/「[^」]*」/g, "");
+          line.split(/(?<=[.;])\s+|(?<=다)\.\s*/).forEach(function (cl) {
+            if (!cl || cl.length < 6) return;
+            var m, prev = null, prevIdx = -1;
+            if (/이격|거리/.test(cl)) {
+              DIST.lastIndex = 0;
+              while ((m = DIST.exec(cl))) {
+                var near = cl.slice(Math.max(0, m.index - 36), m.index + m[0].length + 40);
+                if (!/이격|거리/.test(near) && !(prevIdx >= 0 && m.index - prevIdx <= 140)) continue;   // 이격·거리와 떨어진 숫자(높이 등)는 제외
+                var lb = labelFor(cl, m.index);
+                if (lb.ci === 90 && prev) lb = prev;               // 같은 조항 안에서 앞의 기준이 이어지는 경우(면적별 거리 등)
+                else prev = lb;
+                prevIdx = m.index; add(lb, lb.pos, cl, m[1] + unitOf(m[2]), src);
+              }
+            }
+            if (/경사도/.test(cl)) {
+              SLOPE.lastIndex = 0;
+              while ((m = SLOPE.exec(cl))) { var at = cl.indexOf("경사도"); if (m.index >= at && m.index - at < 40) add({ name: "경사도", ci: 80, pos: at }, at, cl, m[1] + unitOf(m[2]), src); }
+            }
+          });
+        });
+      }
+      (d.law || []).forEach(function (a) { a.groups.forEach(function (g) { feed(g.lines, shortSrc(a.ref)); }); });
+      (d.byl || []).forEach(function (b) {
+        (b.groups || []).forEach(function (g) {
+          if (!(g.lines || []).some(function (l) { return ANCH.test(l); })) return;      // 1차 키워드가 없는 항목은 제외
+          feed(g.lines, shortSrc(b.name));
+        });
+      });
+      var out = order.map(function (k) { return rows[k]; });
+      out.sort(function (x, y) { return x.ci - y.ci || (x.cat < y.cat ? -1 : x.cat > y.cat ? 1 : 0); });
+      return out;
+    }
+    function renderSummary(box, rows) {
+      var wrap = el("div", "sum");
+      var shown = {};
+      rows.forEach(function (r) {
+        shown[r.cat] = (shown[r.cat] || 0) + 1;
+        if (shown[r.cat] > 2) return;
+        var row = el("div", "sr");
+        row.appendChild(el("div", "k", r.cat));
+        var v = el("div", "v"), tx = el("span", "tx", r.text); v.appendChild(tx);
+        r.vals.forEach(function (x) { v.appendChild(el("span", "chip", x)); });
+        v.appendChild(el("span", "src2", "출처: " + r.src));
+        row.appendChild(v); wrap.appendChild(row);
+      });
+      box.appendChild(wrap);
+    }
     function renderSolar(box, d) {
       box.textContent = "";
-      var head = el("div", "st", "☀ 태양광 설치기준"); head.appendChild(el("small", "", "원문 발췌 · 요약 아님"));
+      var head = el("div", "st", "☀ 태양광 설치기준"); head.appendChild(el("small", "", "거리·경사 기준 자동 정리 · 전체 원문은 아래 버튼"));
       box.appendChild(head);
       var law = d.law || [], byl = (d.byl || []).filter(function (b) { return b.groups && b.groups.length; });
       if (!law.length && !byl.length) {
         box.appendChild(el("div", "sm", "자동 판별 결과, 이 조례의 본문과 별표에서 태양광 관련 규정을 찾지 못했습니다."));
-      }
-      if (law.length) {
-        box.appendChild(el("div", "src", "조례 본문"));
-        law.forEach(function (a) { box.appendChild(el("div", "ref", a.ref)); renderGroups(box, a.groups || []); });
-      }
-      byl.forEach(function (b) {
-        var src = el("div", "src", "별표 · " + (b.name || ""));
-        if (b.file && /^https:\/\/www\.law\.go\.kr\//.test(b.file)) {
-          var a = el("a", "", "원본 ↗"); a.href = b.file; a.target = "_blank"; a.rel = "noopener"; src.appendChild(a);
+      } else {
+        var rows = summarize({ law: law, byl: byl });
+        if (rows.length) renderSummary(box, rows);
+        else box.appendChild(el("div", "sm", "거리·경사 기준을 자동으로 정리하지 못했습니다. 아래 ‘전체 발췌’에서 원문을 확인해 주세요."));
+        var full = el("div", "sfull"); full.hidden = true;
+        if (law.length) {
+          full.appendChild(el("div", "src", "조례 본문"));
+          law.forEach(function (a) { full.appendChild(el("div", "ref", a.ref)); renderGroups(full, a.groups || []); });
         }
-        box.appendChild(src); renderGroups(box, b.groups);
-      });
+        byl.forEach(function (b) {
+          var src = el("div", "src", "별표 · " + (b.name || ""));
+          if (b.file && /^https:\/\/www\.law\.go\.kr\//.test(b.file)) {
+            var a = el("a", "", "원본 ↗"); a.href = b.file; a.target = "_blank"; a.rel = "noopener"; src.appendChild(a);
+          }
+          full.appendChild(src); renderGroups(full, b.groups);
+        });
+        var tog = el("button", "btn tog", "전체 발췌 펼치기 ▾"); tog.type = "button";
+        tog.addEventListener("click", function () { full.hidden = !full.hidden; tog.textContent = full.hidden ? "전체 발췌 펼치기 ▾" : "전체 발췌 접기 ▴"; });
+        box.appendChild(tog); box.appendChild(full);
+      }
       var un = (d.unread || []);
       if (un.length) box.appendChild(el("div", "sm", "자동으로 읽지 못한 별표 " + un.length + "건이 있습니다. 아래 별표·서식 목록에서 직접 확인해 주세요: " + un.slice(0, 4).join(", ") + (un.length > 4 ? " 외" : "")));
-      box.appendChild(el("div", "sm", "‘태양광·발전시설·신재생에너지’가 들어 있는 규정과 그 세부 항목을 키워드로 자동 발췌한 원문입니다. 누락이나 잘못 묶인 부분이 있을 수 있으니 중요한 판단은 원문으로 확인해 주세요. 표 안의 글은 칸 구분 없이 이어서 보일 수 있습니다." + (d.readAt ? " (분석 " + d.readAt + ")" : "")));
+      box.appendChild(el("div", "sm", "‘태양광·발전시설·신재생에너지’가 들어 있는 규정에서 거리·경사 기준을 자동으로 뽑은 결과입니다. 누락이나 잘못 묶인 부분이 있을 수 있으니 중요한 판단은 ‘전체 발췌’와 원문으로 확인해 주세요." + (d.readAt ? " (분석 " + d.readAt + ")" : "")));
     }
     function loadSolar(it, box) {
       loadJson(DIR + "solar/" + it.alrNo + ".json").then(function (d) { renderSolar(box, d); }).catch(function () {
