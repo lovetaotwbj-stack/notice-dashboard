@@ -1071,7 +1071,7 @@
     var CFG = window.VWORLD_CONFIG || {};
     var KEY = String(CFG.key || "").trim(), DOMAIN = String(CFG.domain || location.hostname).trim();
     var hasKey = demo || (KEY && !/PASTE|붙여|여기/.test(KEY));
-    var API = "https://api.vworld.kr/req/";
+    var API = "https://api.vworld.kr/";
     var $q = document.getElementById("p4-q"), $list = document.getElementById("p4-list"), $prog = document.getElementById("p4-prog");
     var $res = document.getElementById("p4-res"), $tb = document.getElementById("p4-tb"), $setup = document.getElementById("p4-setup");
     var $run = document.getElementById("p4-run"), $csv = document.getElementById("p4-csv");
@@ -1096,7 +1096,7 @@
     var FATAL = { INVALID_KEY: 1, INCORRECT_KEY: 1, UNAVAILABLE_KEY: 1, OVER_REQUEST_LIMIT: 1 };
 
     /* ---- 통신 (먼저 일반 요청, 막히면 JSONP) ---- */
-    var useJsonp = false, jpn = 0;
+    var useJsonp = { req: false, ned: false }, jpn = 0;
     function qs(p) { return Object.keys(p).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(p[k]); }).join("&"); }
     function jsonp(url) {
       return new Promise(function (res, rej) {
@@ -1104,19 +1104,20 @@
         function end() { delete window[cb]; clearTimeout(t); if (s.parentNode) s.parentNode.removeChild(s); }
         window[cb] = function (d) { if (done) return; done = true; end(); res(d); };
         t = setTimeout(function () { if (done) return; done = true; end(); rej(new Error("시간 초과")); }, 20000);
-        s.onerror = function () { if (done) return; done = true; end(); rej(new Error("연결 실패")); };
+        s.onerror = function () { if (done) return; done = true; end(); rej(new Error("연결 실패(브라우저에서 이 서비스를 직접 부를 수 없음)")); };
         s.src = url + "&callback=" + cb; document.head.appendChild(s);
       });
     }
     function call(op, params) {
       if (demo) return Promise.resolve(mock(op, params));
       var p = {}; Object.keys(params).forEach(function (k) { p[k] = params[k]; });
-      p.key = KEY; p.domain = DOMAIN; p.format = "json"; if (op.indexOf("ned/") !== 0) p.errorformat = "json";
-      var url = API + op + "?" + qs(p);
+      var kind = op.indexOf("ned/") === 0 ? "ned" : "req";
+      p.key = KEY; p.domain = DOMAIN; p.format = "json"; if (kind === "req") p.errorformat = "json";
+      var url = API + (kind === "ned" ? op : "req/" + op) + "?" + qs(p);
       var viaJsonp = function () { return jsonp(url); };
-      if (useJsonp) return viaJsonp();
+      if (useJsonp[kind]) return viaJsonp();
       return fetch(url).then(function (r) { return r.json(); }).catch(function (e) {
-        if (e instanceof TypeError) { useJsonp = true; return viaJsonp(); }
+        if (e instanceof TypeError) { useJsonp[kind] = true; return viaJsonp(); }
         throw e;
       });
     }
