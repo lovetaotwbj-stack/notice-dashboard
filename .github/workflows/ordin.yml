@@ -1,6 +1,6 @@
 name: 조례 수집
 
-# 정보창 1의 '시행중 조례'(전국 도시계획·군계획 조례)를 자치법규정보시스템(ELIS)에서 모읍니다.
+# 정보창 1의 '시행중 조례'(전국 도시계획·군계획 조례)를 국가법령정보센터 공동활용 OPEN API(법제처)로 모읍니다. 인증키는 저장소 Secrets 의 LAW_OC 에서 읽습니다.
 # 조례는 자주 바뀌지 않아서 하루 3번만 확인하고, 새로 생기거나 개정된 조례의 본문만 다시 읽습니다.
 # (접속이 막힌 날에도 다음 확인 때 이어서 읽습니다.)
 
@@ -43,6 +43,7 @@ jobs:
         continue-on-error: true
         run: python scripts/fetch_ordin.py
         env:
+          LAW_OC: ${{ secrets.LAW_OC }}
           KEYWORDS: "도시계획,군계획"
           INSECURE_SSL: "N"
 
