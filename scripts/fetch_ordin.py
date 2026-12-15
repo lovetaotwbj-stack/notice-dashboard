@@ -442,6 +442,13 @@ def write_json(path, obj):
     tmp.replace(path)
 
 
+def load_previous():
+    try:
+        return json.loads(INDEX.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 def detail_ok(alr_no, hist_no):
     p = OUT_DIR / f"{alr_no}.json"
     if not p.exists():
