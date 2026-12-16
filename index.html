@@ -246,6 +246,7 @@
         <button class="btn pri" id="p4-run" type="button" disabled>검토시작</button>
         <button class="btn" id="p4-clear" type="button">모두 지우기</button>
         <button class="btn" id="p4-csv" type="button" hidden>CSV 저장</button>
+        <button class="btn" id="p4-csv2" type="button" hidden title="회사 Land List 양식(주·부·지목·Zoning·면적·공시지가·매매단가·금액·소유주·제한물권)에 맞춰 저장합니다">양식 CSV (Land List)</button>
         <span class="p4-prog" id="p4-prog" role="status"></span>
       </div>
       <div class="p4-saved">
@@ -1240,7 +1241,7 @@
     var hasEco = demo || (EKEY && !/PASTE|붙여|여기/.test(EKEY));
     var $q = document.getElementById("p4-q"), $list = document.getElementById("p4-list"), $prog = document.getElementById("p4-prog");
     var $res = document.getElementById("p4-res"), $tb = document.getElementById("p4-tb"), $setup = document.getElementById("p4-setup");
-    var $run = document.getElementById("p4-run"), $csv = document.getElementById("p4-csv");
+    var $run = document.getElementById("p4-run"), $csv = document.getElementById("p4-csv"), $csv2 = document.getElementById("p4-csv2");
     function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
     function store(v) { try { localStorage.setItem("p4-list", JSON.stringify(v)); } catch (e) {} }
     function recall() { try { var v = JSON.parse(localStorage.getItem("p4-list") || "[]"); return Array.isArray(v) ? v.filter(function (x) { return typeof x === "string"; }).slice(0, 200) : []; } catch (e) { return []; } }
@@ -1609,7 +1610,7 @@
       return sh.map(function (x) { return (x.g === "none" ? "등급 없음" : /^[123]$/.test(x.g) ? x.g + "등급" : "등급 미상") + (sh.length > 1 ? " " + x.pct + "%" : ""); }).join(" / ");
     }
     function renderTable() {
-      $tb.textContent = ""; $res.hidden = !results.length; $csv.hidden = !results.length;
+      $tb.textContent = ""; $res.hidden = !results.length; $csv.hidden = !results.length; $csv2.hidden = !results.length;
       var showHeri = results.some(function (r) { return heriHit(r) || heriFail(r); });      // 국가유산보호도에 걸린(또는 조회가 안 된) 지번이 있을 때만 열을 보인다
       if ($tb.parentNode) $tb.parentNode.classList.toggle("p4-noheri", !showHeri);
       results.forEach(function (r, i) {
@@ -1696,9 +1697,43 @@
       });
       var ta = 0, tf = 0; results.forEach(function (r) { var a = areaVal(r); if (a) ta += a.v; var f = feeOf(r); if (f) tf += f.v; });
       rows.push(["합계", results.length + "필지", "", r1(ta), r1(ta * PY), "", "", "", "", tf, "", "", "", "", ""]);
-      var csv = "﻿" + [head].concat(rows).map(function (a) { return a.map(function (v) { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
+      saveCsv([head].concat(rows), "토지검토_");
+    });
+    function saveCsv(all, prefix) {
+      var csv = "﻿" + all.map(function (a) { return a.map(function (v) { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
       var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      a.download = "토지검토_" + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
+      a.download = prefix + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
+    }
+    /* ---- 회사 양식(Land List) CSV: 리(동)별로 묶고, 지번은 주·부로 나눈다. 소유주·제한물권·매매단가·금액은 비워 둔다 ---- */
+    var ZORDER = ["zone", "dist", "farm", "env", "heri", "risk"];
+    $csv2.addEventListener("click", function () {
+      var head = ["주", "부", "지목", "Zoning", "면적[㎡]", "면적[평]", "공시지가[원/㎡]", "매매단가[원/평]", "금액[원]", "소유주", "제한물권"];
+      var order = [], blocks = {}, bad = [];
+      results.forEach(function (r) {
+        if (r.err) { bad.push(r.q); return; }
+        var m = /^(.*?)\s+(산?\s*\d+(?:-\d+)?)\s*$/.exec(String(r.addr || "").replace(/\s+/g, " ").trim());
+        var area = m ? m[1] : (r.addr || ""), jb = m ? m[2].replace(/\s+/g, "") : "";
+        var jm = /^(산?\d+)(?:-(\d+))?$/.exec(jb);
+        if (!blocks[area]) { blocks[area] = []; order.push(area); }
+        var z = [];
+        ZORDER.forEach(function (gk) { (r.hits || []).forEach(function (h) { if (h.ly && h.ly.g === gk && h.cf !== "3") { var n = nameOf(h);      // 접합(맞닿기만 함)은 제외
+           if (z.indexOf(n) < 0) z.push(n); } }); });
+        var a = areaVal(r);
+        blocks[area].push({ ju: jm ? jm[1] : jb, bu: jm && jm[2] ? jm[2] : "", jimok: jimokOf(r), zone: z.join(", "), m2: a ? a.v : null, jiga: r.jiga || "" });
+      });
+      var rows = [];
+      order.forEach(function (area, bi) {
+        if (bi) rows.push([]);
+        rows.push([area]); rows.push(head);
+        var sum = 0;
+        blocks[area].forEach(function (x) {
+          if (x.m2 != null) sum += x.m2;
+          rows.push([x.ju, x.bu, x.jimok, x.zone, x.m2 != null ? x.m2 : "", x.m2 != null ? Math.round(x.m2 * PY) : "", x.jiga, "", "", "", ""]);
+        });
+        rows.push(["합계", "", "", "", Math.round(sum * 10) / 10, Math.round(sum * PY), "", "", "", "", ""]);
+      });
+      if (bad.length) { rows.push([]); rows.push(["※ 조회하지 못해 빠진 입력: " + bad.join(" / ")]); }
+      saveCsv(rows, "Land_List_");
     });
 
     /* ---- 샘플(미리보기)용 가짜 응답 ---- */
