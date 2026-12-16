@@ -376,6 +376,7 @@ def build_solar(sess, items, byl):
     done = pending = failed_files = 0
     stop = False
     streak = 0
+    pauses = 0
     for it in items:
         alr = it["alrNo"]
         old = _load_solar(alr)
@@ -425,8 +426,14 @@ def build_solar(sess, items, byl):
                 failed_files += 1
                 print(f"    별표 파일 받기 실패({e.get('id')}): {mask(ex)}", file=sys.stderr)
                 if streak >= 5:
-                    print("별표 파일 받기가 연속 실패해 이번에는 여기서 멈춥니다. 다음 수집 때 이어서 분석합니다.", file=sys.stderr)
-                    stop = True
+                    if pauses < 4:          # 법제처 파일 서버가 잠깐 느려진 경우가 많다 → 3분 쉬었다가 이어서 시도한다
+                        pauses += 1
+                        print(f"별표 파일 받기가 연속 실패해 3분 쉬었다가 다시 시도합니다. ({pauses}/4)", file=sys.stderr)
+                        time.sleep(180)
+                        streak = 0
+                    else:
+                        print("별표 파일 받기가 계속 실패해 이번에는 여기서 멈춥니다. 다음 수집 때 이어서 분석합니다.", file=sys.stderr)
+                        stop = True
             except Exception as ex:         # 한글 문서가 아니거나 읽을 수 없는 형식
                 failed_files += 1
                 row["ok"] = False
