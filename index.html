@@ -246,7 +246,7 @@
         <button class="btn pri" id="p4-run" type="button" disabled>검토시작</button>
         <button class="btn" id="p4-clear" type="button">모두 지우기</button>
         <button class="btn" id="p4-csv" type="button" hidden>CSV 저장</button>
-        <button class="btn" id="p4-csv2" type="button" hidden title="회사 Land List 양식(주·부·지목·Zoning·면적·공시지가·매매단가·금액·소유주·제한물권)에 맞춰 저장합니다">양식 CSV (Land List)</button>
+        <button class="btn" id="p4-csv2" type="button" hidden title="회사 Land List 양식(주·부·지목·Zoning·면적·공시지가·매매단가·금액·소유주·제한물권)에 맞춰 엑셀 파일로 저장합니다">양식 엑셀 (Land List)</button>
         <span class="p4-prog" id="p4-prog" role="status"></span>
       </div>
       <div class="p4-saved">
@@ -1704,10 +1704,9 @@
       var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       a.download = prefix + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
     }
-    /* ---- 회사 양식(Land List) CSV: 리(동)별로 묶고, 지번은 주·부로 나눈다. 소유주·제한물권·매매단가·금액은 비워 둔다 ---- */
+    /* ---- 회사 양식(Land List): 리(동)별로 묶고, 지번은 주·부로 나눈다. 소유주·제한물권·매매단가는 비워 둔다. 엑셀(.xlsx)로 서식까지 입혀 저장하고, 엑셀 도구를 못 불러오면 CSV로 대신 저장한다 ---- */
     var ZORDER = ["zone", "dist", "farm", "env", "heri", "risk"];
-    $csv2.addEventListener("click", function () {
-      var head = ["주", "부", "지목", "Zoning", "면적[㎡]", "면적[평]", "공시지가[원/㎡]", "매매단가[원/평]", "금액[원]", "소유주", "제한물권"];
+    function landBlocks() {
       var order = [], blocks = {}, bad = [];
       results.forEach(function (r) {
         if (r.err) { bad.push(r.q); return; }
@@ -1716,24 +1715,81 @@
         var jm = /^(산?\d+)(?:-(\d+))?$/.exec(jb);
         if (!blocks[area]) { blocks[area] = []; order.push(area); }
         var z = [];
-        ZORDER.forEach(function (gk) { (r.hits || []).forEach(function (h) { if (h.ly && h.ly.g === gk && h.cf !== "3") { var n = nameOf(h);      // 접합(맞닿기만 함)은 제외
-           if (z.indexOf(n) < 0) z.push(n); } }); });
+        ZORDER.forEach(function (gk) { (r.hits || []).forEach(function (h) { if (h.ly && h.ly.g === gk && h.cf !== "3") { var n = nameOf(h); if (z.indexOf(n) < 0) z.push(n); } }); });      // 접합(맞닿기만 함)은 제외
         var a = areaVal(r);
         blocks[area].push({ ju: jm ? jm[1] : jb, bu: jm && jm[2] ? jm[2] : "", jimok: jimokOf(r), zone: z.join(", "), m2: a ? a.v : null, jiga: r.jiga || "" });
       });
-      var rows = [];
-      order.forEach(function (area, bi) {
+      return { order: order, blocks: blocks, bad: bad };
+    }
+    function landCsv() {
+      var L = landBlocks(), head = ["주", "부", "지목", "Zoning", "면적[㎡]", "면적[평]", "공시지가[원/㎡]", "매매단가[원/평]", "금액[원]", "소유주", "제한물권"], rows = [];
+      L.order.forEach(function (area, bi) {
         if (bi) rows.push([]);
         rows.push([area]); rows.push(head);
         var sum = 0;
-        blocks[area].forEach(function (x) {
+        L.blocks[area].forEach(function (x) {
           if (x.m2 != null) sum += x.m2;
           rows.push([x.ju, x.bu, x.jimok, x.zone, x.m2 != null ? x.m2 : "", x.m2 != null ? Math.round(x.m2 * PY) : "", x.jiga, "", "", "", ""]);
         });
         rows.push(["합계", "", "", "", Math.round(sum * 10) / 10, Math.round(sum * PY), "", "", "", "", ""]);
       });
-      if (bad.length) { rows.push([]); rows.push(["※ 조회하지 못해 빠진 입력: " + bad.join(" / ")]); }
+      if (L.bad.length) { rows.push([]); rows.push(["※ 조회하지 못해 빠진 입력: " + L.bad.join(" / ")]); }
       saveCsv(rows, "Land_List_");
+    }
+    var xlP = null;
+    function loadExcelJS() {      // 같은 저장소의 exceljs.min.js 를 필요할 때만 불러온다
+      if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+      if (xlP) return xlP;
+      xlP = new Promise(function (res, rej) {
+        var sc = document.createElement("script"); sc.src = "exceljs.min.js"; sc.onload = function () { window.ExcelJS ? res(window.ExcelJS) : rej(new Error("exceljs")); }; sc.onerror = function () { xlP = null; rej(new Error("load")); };
+        document.head.appendChild(sc);
+      });
+      return xlP;
+    }
+    function landXlsx(ExcelJS) {
+      var L = landBlocks(), wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("Land List", { views: [{ showGridLines: false }] });
+      var FONT = { name: "맑은 고딕", size: 9 }, thin = { style: "thin", color: { argb: "FFBFBFBF" } }, BORDER = { top: thin, left: thin, bottom: thin, right: thin };
+      var GREY = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEDEDED" } }, DARK = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D9D9" } };
+      ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };      // 인쇄하면 가로 한 쪽에 맞춘다
+      [5, 5, 9, 34, 10, 10, 12, 12, 14, 30, 44].forEach(function (w, k) { ws.getColumn(k + 1).width = w; });
+      var row = 1;
+      L.order.forEach(function (area) {
+        var t = ws.getRow(row); t.getCell(1).value = area; t.getCell(1).font = { name: "맑은 고딕", size: 10, bold: true }; row += 1;
+        var h1 = row, h2 = row + 1;
+        ws.mergeCells(h1, 1, h1, 2); ws.getCell(h1, 1).value = "지번";
+        ws.getCell(h2, 1).value = "주"; ws.getCell(h2, 2).value = "부";
+        ["지목", "Zoning", "면적\n[㎡]", "면적\n[평]", "공시지가\n[원/㎡]", "매매단가\n[원/평]", "금액\n[원]", "소유주", "제한물권"].forEach(function (lb, k) { ws.mergeCells(h1, k + 3, h2, k + 3); ws.getCell(h1, k + 3).value = lb; });
+        for (var rr = h1; rr <= h2; rr++) for (var cc = 1; cc <= 11; cc++) { var c = ws.getCell(rr, cc); c.font = Object.assign({ bold: true }, FONT); c.fill = DARK; c.border = BORDER; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; }
+        row = h2 + 1;
+        var first = row, sum = 0;
+        L.blocks[area].forEach(function (x) {
+          if (x.m2 != null) sum += x.m2;
+          var vals = [x.ju, x.bu === "" ? null : Number(x.bu), x.jimok, x.zone, x.m2, x.m2 != null ? Math.round(x.m2 * PY) : null, x.jiga === "" ? null : x.jiga, null, null, null, null];
+          for (var cc = 1; cc <= 11; cc++) { var c = ws.getCell(row, cc); if (vals[cc - 1] != null) c.value = vals[cc - 1]; c.font = FONT; c.border = BORDER; c.alignment = { horizontal: cc === 4 || cc === 11 ? "left" : (cc >= 5 && cc <= 9 ? "right" : "center"), vertical: "middle", wrapText: cc === 4 || cc === 11 }; }
+          ws.getCell(row, 5).numFmt = x.m2 != null && x.m2 % 1 ? "#,##0.0" : "#,##0"; ws.getCell(row, 6).numFmt = "#,##0"; ws.getCell(row, 7).numFmt = "#,##0"; ws.getCell(row, 8).numFmt = "#,##0";
+          ws.getCell(row, 9).value = { formula: 'IF(H' + row + '="","",F' + row + '*H' + row + ')' }; ws.getCell(row, 9).numFmt = "#,##0";      // 매매단가[원/평]를 채우면 금액이 자동 계산된다
+          row += 1;
+        });
+        var last = row - 1;
+        for (var cc = 1; cc <= 11; cc++) { var c = ws.getCell(row, cc); c.font = Object.assign({ bold: true }, FONT); c.fill = GREY; c.border = BORDER; c.alignment = { horizontal: cc >= 5 && cc <= 9 ? "right" : "center", vertical: "middle" }; }
+        ws.getCell(row, 1).value = "합계";
+        ws.getCell(row, 5).value = { formula: "SUM(E" + first + ":E" + last + ")", result: Math.round(sum * 10) / 10 }; ws.getCell(row, 5).numFmt = "#,##0";
+        ws.getCell(row, 6).value = { formula: "ROUND(E" + row + "*0.3025,0)", result: Math.round(sum * PY) }; ws.getCell(row, 6).numFmt = "#,##0";
+        ws.getCell(row, 9).value = { formula: "SUM(I" + first + ":I" + last + ")" }; ws.getCell(row, 9).numFmt = "#,##0";
+        row += 2;
+      });
+      if (L.bad.length) { ws.getCell(row, 1).value = "※ 조회하지 못해 빠진 입력: " + L.bad.join(" / "); ws.getCell(row, 1).font = { name: "맑은 고딕", size: 9, color: { argb: "FFC00000" } }; }
+      return wb.xlsx.writeBuffer();
+    }
+    $csv2.addEventListener("click", function () {
+      var old = $csv2.textContent; $csv2.disabled = true; $csv2.textContent = "만드는 중…";
+      loadExcelJS().then(landXlsx).then(function (buf) {
+        var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        a.download = "Land_List_" + new Date().toISOString().slice(0, 10) + ".xlsx"; document.body.appendChild(a); a.click(); a.remove();
+      }).catch(function () {
+        $prog.textContent = "엑셀 서식 도구(exceljs.min.js)를 불러오지 못해 서식 없는 CSV로 저장했습니다. 저장소에 exceljs.min.js 가 올라와 있는지 확인해 주세요.";
+        landCsv();
+      }).then(function () { $csv2.disabled = false; $csv2.textContent = old; });
     });
 
     /* ---- 샘플(미리보기)용 가짜 응답 ---- */
