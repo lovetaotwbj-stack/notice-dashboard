@@ -50,11 +50,17 @@ table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px} td,th{
     if (!q) return say("주소를 입력해 주세요.", true);
     if (!KEY) return say("vworld-config.js 의 키를 찾지 못했습니다.", true);
     say("주소를 찾는 중…");
-    call("req/search", { service: "search", request: "search", version: "2.0", crs: "EPSG:4326", size: 1, page: 1, query: q, type: "ADDRESS", category: "PARCEL", errorformat: "json" })
+    function srch(cat) { return call("req/search", { service: "search", request: "search", version: "2.0", crs: "EPSG:4326", size: 1, page: 1, query: q, type: "ADDRESS", category: cat, errorformat: "json" }); }
+    var firstRaw = null;
+    srch("PARCEL").then(function (d) { firstRaw = d; var it = d && d.response && d.response.result && d.response.result.items && d.response.result.items[0]; return it ? d : srch("ROAD"); })
       .then(function (d) {
         var it = d && d.response && d.response.result && d.response.result.items && d.response.result.items[0];
-        if (!it) throw new Error("지번 주소를 찾지 못했습니다.");
-        say("찾은 주소: " + ((it.address && it.address.parcel) || q) + "  /  PNU(고유번호): " + it.id);
+        if (!it) {
+          say("주소를 찾지 못했습니다. V-World가 보낸 응답(지번 검색):", true);
+          var pre0 = document.createElement("pre"); pre0.textContent = JSON.stringify(firstRaw, null, 1).slice(0, 1500); out.appendChild(pre0);
+          throw new Error("주소 검색 실패");
+        }
+        say("찾은 주소: " + ((it.address && (it.address.parcel || it.address.road)) || q) + "  /  PNU(고유번호): " + it.id);
         return call("ned/data/getLandUseAttr", { pnu: it.id, numOfRows: 200, pageNo: 1 });
       })
       .then(function (d) {
