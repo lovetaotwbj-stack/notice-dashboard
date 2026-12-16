@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-16 13:11",
+ "updated": "2026-12-16 13:53",
  "query": "태양광",
  "lookbackDays": 30,
  "siteTotal": 10368,
@@ -14,8 +14,8 @@
    "receipt": "2026-12-16",
    "done": "",
    "status": "본협의(진행)",
-   "firstSeen": "2026-12-16",
-   "operator": "주식회사 제이피홀딩스"
+   "operator": "주식회사 제이피홀딩스",
+   "firstSeen": "2026-12-16"
   },
   {
    "id": "ND20260329_106658",
