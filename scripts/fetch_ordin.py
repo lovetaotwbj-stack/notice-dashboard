@@ -286,6 +286,18 @@ def safe_link(link):
     return link
 
 
+def api_json_patient(sess, url, params, tries=4):
+    """법제처가 잠깐 느릴 때를 위해, 한 쪽을 못 받으면 1분씩 쉬었다가 다시 시도한다(최대 tries번)."""
+    for k in range(tries):
+        try:
+            return api_json(sess, url, params)
+        except ApiError as e:
+            if k == tries - 1 or "접속하지 못했습니다" not in str(e):
+                raise
+            print(f"    별표 목록 {params.get('page')}쪽을 못 받아 {60 * (k + 1)}초 쉬었다가 다시 시도합니다. ({k + 1}/{tries - 1})", file=sys.stderr)
+            time.sleep(60 * (k + 1))
+
+
 def collect_byl(sess, items):
     """조례별 별표·서식 목록을 모은다. (파일 링크만. 실패해도 본문 수집에는 영향이 없다)"""
     want = {it["histNo"]: it["alrNo"] for it in items if it["histNo"]}
@@ -293,7 +305,7 @@ def collect_byl(sess, items):
     for kw in KEYWORDS:
         page, total = 1, None
         while page <= MAX_PAGES:
-            d = api_json(sess, SEARCH_URL, {"target": "ordinbyl", "search": "2", "query": kw,
+            d = api_json_patient(sess, SEARCH_URL, {"target": "ordinbyl", "search": "2", "query": kw,
                                             "display": str(DISPLAY), "page": str(page)})
             if total is None:
                 t = find_key(d, "totalCnt")
@@ -301,7 +313,7 @@ def collect_byl(sess, items):
             rows = [dd for dd in walk_dicts(d) if "별표명" in dd and "관련자치법규일련번호" in dd]
             if not rows and total is not None and page * DISPLAY < total:      # 중간 쪽이 비어서 오면 멈추지 말고 한 번 더 요청한다
                 time.sleep(SLEEP * 3)
-                d = api_json(sess, SEARCH_URL, {"target": "ordinbyl", "search": "2", "query": kw,
+                d = api_json_patient(sess, SEARCH_URL, {"target": "ordinbyl", "search": "2", "query": kw,
                                                 "display": str(DISPLAY), "page": str(page)})
                 rows = [dd for dd in walk_dicts(d) if "별표명" in dd and "관련자치법규일련번호" in dd]
                 if not rows:
