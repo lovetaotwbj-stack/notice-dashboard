@@ -299,6 +299,15 @@ def collect_byl(sess, items):
                 t = find_key(d, "totalCnt")
                 total = int(str(t).replace(",", "")) if t is not None and str(t).replace(",", "").isdigit() else None
             rows = [dd for dd in walk_dicts(d) if "별표명" in dd and "관련자치법규일련번호" in dd]
+            if not rows and total is not None and page * DISPLAY < total:      # 중간 쪽이 비어서 오면 멈추지 말고 한 번 더 요청한다
+                time.sleep(SLEEP * 3)
+                d = api_json(sess, SEARCH_URL, {"target": "ordinbyl", "search": "2", "query": kw,
+                                                "display": str(DISPLAY), "page": str(page)})
+                rows = [dd for dd in walk_dicts(d) if "별표명" in dd and "관련자치법규일련번호" in dd]
+                if not rows:
+                    print(f"::warning title=별표 목록 일부 누락::'{kw}' {page}쪽이 비어 있어 건너뜁니다. 다음 수집 때 다시 확인합니다.")
+                    page += 1
+                    continue
             if not rows:
                 break
             for r in rows:
@@ -351,6 +360,14 @@ def _load_solar(alr):
         return None
 
 
+def mark_solar(items):
+    """저장된 분석 결과를 보고 목록(index.json)에 '태양광 규정 있음(1)/없음(0)' 표시를 붙인다. (분석 전이면 표시 없음)"""
+    for it in items:
+        sol = _load_solar(it["alrNo"])
+        if sol:
+            it["solar"] = 1 if (sol.get("law") or any(r.get("groups") for r in sol.get("byl", []))) else 0
+
+
 def build_solar(sess, items, byl):
     """조례마다 본문·별표에서 '태양광 설치기준' 관련 조·항·호를 원문 그대로 뽑아 data/ordin/solar/<조례>.json 에 둔다.
     별표 파일은 글자만 뽑고 바로 버린다(저장하지 않음). 조례가 개정되면(histNo가 바뀌면) 새로 분석하고, 사라진 조례의 자료는 지운다."""
@@ -363,6 +380,8 @@ def build_solar(sess, items, byl):
         alr = it["alrNo"]
         old = _load_solar(alr)
         fresh = old and old.get("v") == SV and old.get("histNo") == it["histNo"]
+        if fresh and old.get("bylTotal", 0) != len(byl.get(alr, [])):
+            fresh = False                   # 별표 목록이 달라졌다(개정 직후 법제처 목록이 늦게 채워진 경우 등) → 다시 분석
         if fresh and old.get("lawv") == solar.LAWV and not (old.get("unread") and old.get("tries", 1) < MAX_TRIES):
             continue
         try:
@@ -370,26 +389,34 @@ def build_solar(sess, items, byl):
         except Exception:
             pending += 1                    # 본문을 아직 못 읽었으면 다음 수집 때 함께 분석한다
             continue
+        law = solar.law_groups(body.get("blocks", []))
+        refs = solar.ref_nums(law)                          # 본문이 '별표 N'을 태양광 설치 기준으로 가리키면 그 별표는 전체를 가져온다
         entries = [e for e in byl.get(alr, []) if e.get("file") and not FORM_RE.search(e.get("name") or "")]
+
+        def isref(e):
+            return solar.byl_key(e.get("name"), e.get("no")) in refs
         prev = {e.get("id"): e for e in (old or {}).get("byl", [])} if (old and old.get("v") == SV and old.get("histNo") == it["histNo"]) else {}
-        need = [e for e in entries if not (prev.get(e.get("id")) or {}).get("ok")]
+        need = [e for e in entries if not ((prev.get(e.get("id")) or {}).get("ok") and bool((prev.get(e.get("id")) or {}).get("ref")) == isref(e))]
         if stop or len(need) > budget:
             pending += 1
             continue
         rows, unread = [], []
         for e in entries:
             pe = prev.get(e.get("id"))
-            if pe and pe.get("ok"):
+            if pe and pe.get("ok") and bool(pe.get("ref")) == isref(e):
                 rows.append(pe)
                 continue
-            row = {"id": e.get("id"), "name": e.get("name") or "", "file": e.get("file"), "ok": False, "groups": []}
+            row = {"id": e.get("id"), "name": e.get("name") or "", "file": e.get("file"), "ok": False, "groups": [], "ref": isref(e)}
             try:
                 r = api_get(sess, e["file"], {})
                 budget -= 1
                 data = r.content
                 if len(data) > MAX_SOLAR_BYTES:
                     raise ValueError("파일이 너무 큽니다")
-                groups, _n = solar.file_groups(data)
+                whole = isref(e) and bool(solar.ANCHOR.search(e.get("name") or ""))      # 태양광·발전시설 전용 별표면 전체, 여러 시설이 섞인 별표면 태양광 부분만
+                groups, _n = solar.file_groups(data, whole=whole)
+                if isref(e) and not groups and not whole:                                  # 본문이 지정했는데 키워드로 못 찾으면 전체를 가져온다
+                    groups, _n = solar.file_groups(data, whole=True)
                 row["groups"], row["ok"] = groups, True
                 streak = 0
             except ApiError as ex:
@@ -415,9 +442,9 @@ def build_solar(sess, items, byl):
             continue
         tries = (old.get("tries", 0) + 1) if (old and fresh and old.get("unread") and any(not (prev.get(e.get("id")) or {}).get("ok") for e in entries)) else (old.get("tries", 1) if (old and fresh) else 1)
         out = {"v": SV, "lawv": solar.LAWV, "alrNo": alr, "histNo": it["histNo"], "readAt": time.strftime("%Y-%m-%d %H:%M"),
-               "law": solar.law_groups(body.get("blocks", [])),
+               "law": law,
                "byl": [{"id": r["id"], "name": r["name"], "file": r["file"], "ok": r["ok"], "why": r.get("why"),
-                        "groups": r["groups"]} for r in rows],
+                        "ref": bool(r.get("ref")), "groups": r["groups"]} for r in rows],
                "bylTotal": len(byl.get(alr, [])), "skipped": len(byl.get(alr, [])) - len(entries),
                "unread": unread, "tries": tries}
         write_json(_solar_path(alr), out)
@@ -428,10 +455,7 @@ def build_solar(sess, items, byl):
         if p.stem not in keep:
             p.unlink()
             removed += 1
-    for it in items:
-        sol = _load_solar(it["alrNo"])
-        if sol:
-            it["solar"] = 1 if (sol.get("law") or any(r.get("groups") for r in sol.get("byl", []))) else 0
+    mark_solar(items)
     print(f"태양광 규정 분석: 새로 분석 {done}건, 대기 {pending}건, 읽지 못한 별표 {failed_files}건, 정리 {removed}건")
 
 
@@ -543,10 +567,14 @@ def main():
     except Exception as e:                      # 별표 수집이 실패해도 조례 본문 저장은 그대로 진행
         byl = None
         print(f"::warning title=별표 수집 실패::{mask(e)}")
-    try:
-        build_solar(sess, items, byl or {})
-    except Exception as e:
-        print(f"::warning title=태양광 규정 분석 실패::{mask(e)}")
+    if byl is None:                             # 별표 목록을 못 받았으면 '별표 없음'으로 잘못 저장하지 않도록 이번에는 분석을 건너뛴다
+        print("별표 목록을 받지 못해 이번에는 태양광 규정 분석을 건너뜁니다. 다음 수집 때 이어서 합니다.")
+        mark_solar(items)
+    else:
+        try:
+            build_solar(sess, items, byl)
+        except Exception as e:
+            print(f"::warning title=태양광 규정 분석 실패::{mask(e)}")
 
     keep = {it["alrNo"] for it in items} | {"_byl"}
     for p in OUT_DIR.glob("*.json"):
