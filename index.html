@@ -537,7 +537,7 @@
        2차: 그 안에서 ‘이격’ 또는 ‘거리’ 가까이에 거리 숫자·단위(미터 등)가 든 조항만 가져온다.
        무엇으로부터의 거리인지(주택, 도로, 자연취락지구 …)는 글에서 읽어 항목 이름으로 삼는다. (정해진 항목에 한정하지 않음) */
     var ANCH = /태양광|발전\s*시설/;
-    var NONSOL = /풍력|수력|조력|지열|연료전지|바이오|화력|원자력|열병합/;
+    var NONSOL = /풍력|풍차|풍황|풍속|블레이드|터빈|정온\s*시설|수력|조력|지열|연료전지|바이오|화력|원자력|열병합/;      // 풍력에만 쓰는 말(정온시설·블레이드 등)이 있어도 풍력 기준으로 본다
     var KNOWN = [
       ["주택·주거밀집지역", /주거\s*밀집\s*지역|주택/g],
       ["도로", /도로|주진입로/g],
@@ -570,6 +570,10 @@
       var pre = cl.slice(Math.max(0, idx - 100), idx).replace(/\([^)]*\)/g, "").slice(-60), base = idx - pre.length, best = null;
       if (isAdj(pre)) { var ai = cl.lastIndexOf("인접", idx); return { name: "발전시설 설치기준", ci: 90, pos: ai >= 0 && idx - ai < 50 ? ai : Math.max(0, idx - 40), adj: true }; }
       KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var m; while ((m = c[1].exec(pre))) { if (!best || m.index >= best.pos - base) best = { name: c[0], ci: ci, pos: base + m.index }; } });
+      if (!best) {      // "국가지정문화유산: …500미터 이내에…" 처럼 앞머리(제목:)가 무엇인지 말해 주는 경우
+        var cc = cl.indexOf(":");
+        if (cc > 0 && cc < 40 && cc < idx) { var hd = cl.slice(0, cc); KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var mm = c[1].exec(hd); if (mm && (!best || mm.index < best.pos - 0)) best = { name: c[0], ci: ci, pos: 0 }; }); }
+      }
       if (best) return best;
       var g = genericLabel(pre.slice(-40));
       return g ? { name: g, ci: 50, pos: Math.max(0, idx - 40) } : { name: "발전시설 설치기준", ci: 90, pos: Math.max(0, idx - 30) };
@@ -587,6 +591,7 @@
       s = s.replace(/([가-힣][.;])\s*\d{1,2}\s*[.)](?=\s*(?:[「가-힣(]|$))/g, "$1 ");      // 문장 끝 바로 뒤에 붙은 호 번호(…한다.1.에 따른)
       s = s.replace(/([.;\u203a])\s*\d{1,2}\s*[.)]?\s*$/, "$1");      // 문장 끝에 남은 다음 번호(…없다.1)
       s = s.replace(/([가-힣\u203a])\s*\d{1,2}\s*[.)](?=\s*(?:[「가-힣(]|$))/g, "$1. ");      // 항목 번호가 문장 끝에 붙은 것(…아니할 것2.)은 번호를 떼고 문장을 끝낸다
+      s = s.replace(/([)）])\s*\d{1,2}\s*\.\s*$/, "$1");      // 괄호 끝에 붙은 다음 번호(…1,500미터)2.)
       s = s.replace(CITE, "").replace(ENUM, "");
       s = s.replace(/([.;]?)\s*(\u2039[^\u203a]*\u203a)\s*([.;]?)/g, function (m, a, t, b) { return (a || b || "") + " " + t + " "; });      // 문장부호는 개정 표시 앞에 오게(…것. <개정 …>)
       return s.replace(/\s+/g, " ").trim();
@@ -641,12 +646,30 @@
       /* 태양광이 아닌 발전시설(풍력·수력·지열·연료전지 등)의 기준은 제외한다. (‘발전시설’이라는 말만 같아서 딸려 오는 것을 막는다) */
       function offTopic(t) { return NONSOL.test(t) && !/태양\s*광|태양\s*열/.test(t); }
       function feed(lines, src) {
-        var raws = lines || [], skip = [], wl = -1;      // wl: 제외 중인 제목의 번호 깊이(-1이면 제외 중 아님)
+        var raws = [], skip = [], wl = -1;      // wl: 제외 중인 제목의 번호 깊이(-1이면 제외 중 아님)
+        (lines || []).forEach(function (raw) {      // 한 줄에 ①②③ 항이 붙어 있으면 항마다 나눈다. 풍력 등 다른 발전 방식의 항은 통째로 뺀다
+          var ps = raw.split(/(?=[②-⑳㉑-㉟])/);
+          ps.forEach(function (x) { if (x.trim() && !(ps.length > 1 && offTopic(x))) raws.push(x); });
+        });
         raws.forEach(function (raw, i) {
           var lv = lvOf(raw);
           if (wl >= 0 && ((lv > 0 && lv <= wl) || (lv <= wl && /태양\s*광/.test(raw)))) wl = -1;      // 같은 깊이 이상의 새 항목이 나오면 제외 끝
           if (wl < 0 && offTopic(raw)) wl = lv;      // 풍력 등 제목이 나오면 그 아래 세부 항목도 함께 제외
           skip[i] = wl >= 0;
+        });
+        /* 같은 목록(1. 2. 3. …)의 항목 중 하나가 풍력 전용 말(정온시설 등)을 담고 있으면, 그 목록은 풍력 기준이므로 태양광이 언급되지 않은 나머지 항목도 함께 뺀다 */
+        raws.forEach(function (raw, i) {
+          var lv = lvOf(raw);
+          if (lv < 2 || !offTopic(raw)) return;
+          var p = i - 1, e = i + 1;
+          while (p >= 0 && !(lvOf(raws[p]) > 0 && lvOf(raws[p]) < lv)) p--;
+          while (e < raws.length && !(lvOf(raws[e]) > 0 && lvOf(raws[e]) < lv)) e++;
+          var blocks = [];
+          for (var j = p + 1; j < e; j++) { if (lvOf(raws[j]) === lv) blocks.push([j]); else if (blocks.length) blocks[blocks.length - 1].push(j); }
+          blocks.forEach(function (bk) {
+            if (bk.some(function (j) { return /태양\s*광/.test(raws[j]); })) return;
+            bk.forEach(function (j) { skip[j] = true; });
+          });
         });
         raws.forEach(function (raw, i) {
           if (skip[i]) return;
@@ -657,16 +680,35 @@
           while (nonTerm(parts[last]) && k < raws.length && n < 2 && (lvOf(raws[k]) > lvOf(raw) || lvOf(raws[k]) === 0)) {
             parts[last] += " " + tidy(raws[k]); k++; n++;
           }
-          parts.forEach(function (cl) {
-            if (cl.length < 6 || offTopic(cl)) return;
+          var wind = false, consumed = [];      // 풍력 등을 소개한 문장 뒤에 ‘다음 각 호’로 이어지는 같은 줄의 항목들도 뺀다(태양광이 다시 나오면 끝)
+          parts.forEach(function (cl, pj) {
+            if (consumed[pj]) return;
+            if (offTopic(cl)) { wind = /각\s*호|다음/.test(cl); return; }
+            if (/태양\s*광/.test(cl)) wind = false; else if (wind) return;
+            if (cl.length < 6) return;
+            /* "…다음 각 호의 구분에 따른 거리 이내에 …있는 경우에는 설치할 수 없다. 1. …: 200미터 2. …: 100미터" — 조건 문장과 값 항목을 한 줄로 묶는다 */
+            if (/다음\s*각\s*호/.test(cl) && /거리|이격/.test(cl)) {
+              DIST.lastIndex = 0;
+              if (!DIST.test(cl)) {
+                var its = [], q = pj + 1;
+                while (q < parts.length && its.length < 5 && !/다음\s*각\s*호/.test(parts[q]) && !offTopic(parts[q]) && (DIST.lastIndex = 0, DIST.test(parts[q]))) { its.push(parts[q].replace(/[.;]$/, "")); consumed[q] = 1; q++; }
+                if (its.length) {
+                  var lb0 = null;
+                  KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var mm = c[1].exec(cl); if (mm && (!lb0 || mm.index < lb0.pos)) lb0 = { name: c[0], ci: ci, pos: mm.index }; });
+                  DIST.lastIndex = 0; var mv = DIST.exec(its[0]);
+                  add(lb0 ? { name: lb0.name, ci: lb0.ci, pos: 0 } : { name: "발전시설 설치기준", ci: 90, pos: 0 }, 0, cl + " " + its.join(" / "), mv ? mv[1] + unitOf(mv[2]) : "", src);
+                  return;
+                }
+              }
+            }
             var m, prev = null, prevIdx = -1, ents = [];
-            if (/이격|거리|떨어|띄|부터/.test(cl)) {
+            if (/이격|거리|떨어|띄|부터/.test(cl) || /(?:이내|안)에[^.;]{0,70}(?:입지|설치|위치|허가)/.test(cl)) {
               DIST.lastIndex = 0;
               while ((m = DIST.exec(cl))) {
                 var end = m.index + m[0].length;
                 var before = cl.slice(Math.max(0, m.index - 36), m.index), after = cl.slice(end, end + 40);
                 if (/높이|지표|지면|지반|바닥|두께|깊이|너비|폭/.test(cl.slice(Math.max(0, m.index - 14), m.index))) continue;   // 높이·폭 등은 제외
-                var near = /이격|거리|떨어|띄/.test(before + after) || /부터/.test(before.slice(-24));
+                var near = /이격|거리|떨어|띄/.test(before + after) || /부터/.test(before.slice(-24)) || /^\s*(?:이내|안)에[^.;]{0,70}(?:입지|설치|위치|허가)/.test(cl.slice(end));
                 if (!near && !(prevIdx >= 0 && m.index - prevIdx <= 140)) continue;   // 이격·거리와 떨어진 숫자는 제외
                 var lb = labelFor(cl, m.index);
                 if (lb.ci === 90 && prev && !lb.adj) lb = prev;               // 같은 조항 안에서 앞의 기준이 이어지는 경우(면적별 거리 등)
@@ -688,6 +730,7 @@
       (d.law || []).forEach(function (a) { if (offTopic(a.ref || "")) return; a.groups.forEach(function (g) { feed(g.lines, shortSrc(a.ref)); }); });
       (d.byl || []).forEach(function (b) {
         (b.groups || []).forEach(function (g) {
+          if (g.ctx && offTopic(g.ctx)) return;      // 이 항목이 속한 윗 제목이 풍력 등이면 제외
           if (!b.ref && !(g.lines || []).some(function (l) { return ANCH.test(l) && !offTopic(l); })) return;      // 1차 키워드가 없는(풍력 등만 있는) 항목은 제외. 단, 조례 본문이 태양광 기준으로 지정한 별표(ref)는 그대로 본다
           feed(g.lines, shortSrc(b.name));
         });
