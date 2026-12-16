@@ -540,7 +540,7 @@
       ["자연취락지구", /자연\s*취락\s*지구/g],
       ["관광지", /관광/g],
       ["하천·호소·해안", /하천|저수지|호소|해안/g],
-      ["문화재·보호구역", /문화재|국가유산|보호\s*구역|보호\s*지역|유적/g]
+      ["문화재·보호구역", /문화재|국가유산|보호\s*구역|보호\s*지역|유적|문화유산|세계유산|자연유산/g]
     ];
     var DIST = /(\d[\d,]*(?:\.\d+)?)\s*(미터|킬로미터|센티미터|m|㎞|km|cm|㎝)(?![가-힣]*제곱|[²2㎡])/g;
     var SLOPE = /(\d+(?:\.\d+)?)\s*(도|°|퍼센트|%)/g;
@@ -620,12 +620,25 @@
         else if (cl.length > r.cl.length) { r.cl = cl; r.text = show(cl, pos, end, tight); }
         if (r.vals.indexOf(v) < 0) r.vals.push(v);
       }
+      /* 표(별표) 안의 값: 수집기가 '위쪽·왼쪽 제목 칸'을 붙여 "▦ 주거밀집지역 (10호 이상): 300m 이상" 꼴로 넘겨 준다 */
+      function addTbl(line, src) {
+        var ix = line.indexOf(": ");
+        if (ix < 0) return;
+        var head = line.slice(0, ix), body = line.slice(ix + 2), m;
+        DIST.lastIndex = 0;
+        if (!(m = DIST.exec(body))) return;
+        var best = null;
+        KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var mm = c[1].exec(head); if (mm && (!best || mm.index < best.pos)) best = { name: c[0], ci: ci, pos: mm.index }; });
+        var nm = head.split(/[,，]/)[0].replace(/\s*등$/, "").trim();
+        add(best ? { name: best.name, ci: best.ci, pos: 0 } : { name: nm.length >= 2 && nm.length <= 14 ? nm : "표 기준", ci: 50, pos: 0 }, 0, line, m[1] + unitOf(m[2]), src);
+      }
       function feed(lines, src) {
         var raws = lines || [];
         raws.forEach(function (raw, i) {
           var parts = segs(tidy(raw));
           if (!parts.length) return;
-          var last = parts.length - 1, k = i + 1, n = 0;      // 문장이 다음 줄로 이어지면(…두되 / …하며) 뒤 줄까지 붙인다
+          var last = parts.length - 1, k = i + 1, n = 0;
+          if (parts[0].charAt(0) === "▦") { addTbl(parts[0].slice(1).trim(), src); return; }      // 문장이 다음 줄로 이어지면(…두되 / …하며) 뒤 줄까지 붙인다
           while (nonTerm(parts[last]) && k < raws.length && n < 2 && (lvOf(raws[k]) > lvOf(raw) || lvOf(raws[k]) === 0)) {
             parts[last] += " " + tidy(raws[k]); k++; n++;
           }
