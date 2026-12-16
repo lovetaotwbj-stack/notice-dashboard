@@ -574,15 +574,29 @@
     var CITE = /\((?=[^)]*(?:법|령|규칙|제\s*\d+\s*조|별표))[^)]*\)|「[^」]*」/g;
     var ENUM = /^\s*(?:[①-⑳㉑-㉟㉠-㉻]|\d+(?:\s*의\s*\d+)?\s*[.)]|[가-힣]\s*[.)]|\(\s*[\d가-힣]+\s*\))\s*/;
     function nonTerm(t) { return /(?:되|며|고|서|여|면|는|은|를|을|에|로|과|와|및|또는|,|:|·)\s*$/.test(t); }
+    var AMEND = /<\s*(?:전문개정|개정|신설|삭제|본조신설|종전)[^>]*>/g;      // <개정 2023.11.10.> 같은 개정 표시
     function tidy(s) {
-      s = s.replace(/([가-힣])\s*\d{1,2}\s*[.)](?=\s*(?:[「가-힣(]|$))/g, "$1. ");      // 항목 번호가 문장 끝에 붙은 것(…아니할 것2.)은 번호를 떼고 문장을 끝낸다
-      return s.replace(CITE, "").replace(ENUM, "").replace(/\s+/g, " ").trim();
+      s = s.replace(AMEND, function (m) { return " \u2039" + m.slice(1, -1).trim().replace(/\./g, "\u2024") + "\u203a "; });      // <개정 날짜>는 지우지 않고 표시(마침표는 문장 구분과 헷갈리지 않게 잠시 바꿔 둔다)
+      s = s.replace(/\s*([①-⑳㉑-㉟])\s*/g, function (m, c, off, str) { return off === 0 ? "" : /[.;\u203a]\s*$/.test(str.slice(0, off)) ? " " : ". "; });      // 문장 중간에 붙은 ②③ 항 번호는 문장 구분으로
+      s = s.replace(/([가-힣][.;])\s*\d{1,2}\s*[.)](?=\s*(?:[「가-힣(]|$))/g, "$1 ");      // 문장 끝 바로 뒤에 붙은 호 번호(…한다.1.에 따른)
+      s = s.replace(/([.;\u203a])\s*\d{1,2}\s*[.)]?\s*$/, "$1");      // 문장 끝에 남은 다음 번호(…없다.1)
+      s = s.replace(/([가-힣\u203a])\s*\d{1,2}\s*[.)](?=\s*(?:[「가-힣(]|$))/g, "$1. ");      // 항목 번호가 문장 끝에 붙은 것(…아니할 것2.)은 번호를 떼고 문장을 끝낸다
+      s = s.replace(CITE, "").replace(ENUM, "");
+      s = s.replace(/([.;]?)\s*(\u2039[^\u203a]*\u203a)\s*([.;]?)/g, function (m, a, t, b) { return (a || b || "") + " " + t + " "; });      // 문장부호는 개정 표시 앞에 오게(…것. <개정 …>)
+      return s.replace(/\s+/g, " ").trim();
     }
     function segs(s) {
       var out = [], re = /[.;](?=\s|$)/g, st = 0, m;
       while ((m = re.exec(s))) { out.push(s.slice(st, m.index + 1)); st = m.index + 1; }
       if (st < s.length) out.push(s.slice(st));
-      return out.map(function (x) { return x.trim().replace(/^에\s*(?:따른|따라|의한|의하여)\s*/, ""); }).filter(function (x) { return x; });      // 법령 이름을 지우고 남은 앞머리 "에 따른"만 뗀다(내용은 그대로)
+      var o2 = [];
+      out.forEach(function (x) {      // 개정 표시만 따로 떨어진 것은 앞 문장 뒤에 붙인다
+        x = x.trim();
+        var t = /^\u2039[^\u203a]*\u203a/.exec(x);
+        if (t && o2.length) { o2[o2.length - 1] += " " + t[0]; x = x.slice(t[0].length).trim(); }
+        if (x) o2.push(x);
+      });
+      return o2.map(function (x) { return x.replace(/^에\s*(?:따른|따라|의한|의하여)\s*/, "").replace(/\u2039([^\u203a]*)\u203a/g, function (q, i) { return "<" + i.replace(/\u2024/g, ".") + ">"; }); }).filter(function (x) { return x; });      // 법령 이름을 지우고 남은 앞머리 "에 따른"만 뗀다(내용은 그대로)
     }
     function summarize(d) {
       var rows = [];
