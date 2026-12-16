@@ -257,7 +257,7 @@
           <thead><tr><th scope="col" rowspan="2">지번</th><th scope="col" rowspan="2">지목</th><th scope="colgroup" colspan="2" class="p4-area-h">면적</th><th scope="col" rowspan="2">소유구분</th><th scope="col" rowspan="2">공시지가</th><th scope="col" rowspan="2">예상농지보전부담금</th><th scope="col" rowspan="2">용도지역·지구</th><th scope="col" rowspan="2">다른 법령 등에 따른 지역·지구 등</th><th scope="col" rowspan="2">생태자연도</th></tr><tr><th scope="col" class="p4-area-s">제곱미터</th><th scope="col" class="p4-area-s">평</th></tr></thead>
           <tbody id="p4-tb"></tbody>
         </table>
-        <div class="sm p4-note">면적, 지목, 소유구분은 토지대장 자료입니다. 예상농지보전부담금은 지목이 전·답·과수원인 필지에 한해 공시지가 × 면적 × 0.2로 계산한 참고값입니다. 생태자연도는 국립생태원 생태자연도 도형을 필지와 겹쳐 본 참고값이며, 필지에 여러 등급이 걸치면 비율로 나타냅니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요. 출처: 국립생태원 생태자연도 서비스(공공데이터포털)</div>
+        <div class="sm p4-note">면적, 지목, 소유구분은 토지대장 자료입니다. 예상농지보전부담금은 지목이 전·답·과수원인 필지에 한해 공시지가 × 면적 × 비율(농업진흥지역 안 30%, 밖 20%, ㎡당 5만원 상한)로 계산한 참고값이며 감면·면제와 부과기준일은 반영하지 않습니다. 생태자연도는 국립생태원 생태자연도 도형을 필지와 겹쳐 본 참고값이며, 필지에 여러 등급이 걸치면 비율로 나타냅니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요. 출처: 국립생태원 생태자연도 서비스(공공데이터포털)</div>
       </div>
       <div class="p4-links">
         <div class="h">이 화면에서 확인할 수 없는 것은 아래에서 직접 확인하세요</div>
@@ -573,7 +573,10 @@
     var CITE = /\((?=[^)]*(?:법|령|규칙|제\s*\d+\s*조|별표))[^)]*\)|「[^」]*」/g;
     var ENUM = /^\s*(?:[①-⑳㉑-㉟㉠-㉻]|\d+(?:\s*의\s*\d+)?\s*[.)]|[가-힣]\s*[.)]|\(\s*[\d가-힣]+\s*\))\s*/;
     function nonTerm(t) { return /(?:되|며|고|서|여|면|는|은|를|을|에|로|과|와|및|또는|,|:|·)\s*$/.test(t); }
-    function tidy(s) { return s.replace(CITE, "").replace(ENUM, "").replace(/\s+/g, " ").trim(); }
+    function tidy(s) {
+      s = s.replace(/([가-힣])\s*\d{1,2}\s*[.)](?=\s*(?:[「가-힣(]|$))/g, "$1. ");      // 항목 번호가 문장 끝에 붙은 것(…아니할 것2.)은 번호를 떼고 문장을 끝낸다
+      return s.replace(CITE, "").replace(ENUM, "").replace(/\s+/g, " ").trim();
+    }
     function segs(s) {
       var out = [], re = /[.;](?=\s|$)/g, st = 0, m;
       while ((m = re.exec(s))) { out.push(s.slice(st, m.index + 1)); st = m.index + 1; }
@@ -605,7 +608,7 @@
       function feed(lines, src) {
         var raws = lines || [];
         raws.forEach(function (raw, i) {
-          var parts = segs(tidy(raw));
+          var parts = segs(tidy(raw)).filter(function (p) { return !/^에\s*(?:따른|따라|의한|의하여)/.test(p); });      // 법령 이름을 지우고 남은 "에 따른…" 조각은 버린다
           if (!parts.length) return;
           var last = parts.length - 1, k = i + 1, n = 0;      // 문장이 다음 줄로 이어지면(…두되 / …하며) 뒤 줄까지 붙인다
           while (nonTerm(parts[last]) && k < raws.length && n < 2 && (lvOf(raws[k]) > lvOf(raw) || lvOf(raws[k]) === 0)) {
@@ -1425,13 +1428,17 @@
       return td;
     }
     /* 예상농지보전부담금: 지목이 전·답·과수원일 때만, 공시지가 × 면적 × 계수 */
-    var FEE_RATE = 0.2, FARM = ["전", "답", "과수원", "과"];
+    var FEE_IN = 0.3, FEE_OUT = 0.2, FEE_CAP = 50000, FARM = ["전", "답", "과수원", "과"];      // 농지법 시행령 제53조: 농업진흥지역 안 30%, 밖 20%, ㎡당 상한 5만원
     function areaVal(r) { var g = r.reg; if (g && g.lndpclAr != null && g.lndpclAr !== "" && !isNaN(Number(g.lndpclAr))) return { v: Number(g.lndpclAr), est: false }; if (r.area != null) return { v: r.area, est: true }; return null; }
     function jimokOf(r) { return (r.reg && r.reg.lndcgrCodeNm) || r.jimok || ""; }
     function feeOf(r) {
       var a = areaVal(r);
       if (FARM.indexOf(jimokOf(r)) < 0 || !a || !r.jiga) return null;
-      return { v: Math.round(r.jiga * a.v * FEE_RATE), est: a.est };
+      var inZone = (r.hits || []).some(function (h) { return h.ly && h.ly.name === "농업진흥지역"; });
+      var unk = !inZone && (r.fail || []).indexOf("농업진흥지역") >= 0;      // 진흥지역 여부를 확인하지 못함
+      var rate = inZone ? FEE_IN : FEE_OUT, unit = r.jiga * rate, capped = unit > FEE_CAP;
+      if (capped) unit = FEE_CAP;
+      return { v: Math.round(unit * a.v), est: a.est, rate: rate, capped: capped, unk: unk };
     }
     function r1(n) { return Math.round(n * 10) / 10; }
     var PY = 0.3025;      // 1제곱미터 = 0.3025평
@@ -1482,7 +1489,7 @@
         tr.appendChild(d4);
         var d3 = el("td", "p4-c", r.jiga ? won(r.jiga) + "원" : "-"); d3.setAttribute("data-label", "공시지가"); tr.appendChild(d3);
         var fe = feeOf(r), d5 = el("td", "p4-c"); d5.setAttribute("data-label", "예상농지보전부담금");
-        if (fe) { d5.appendChild(document.createTextNode(won(fe.v) + "원")); if (fe.est) d5.appendChild(el("div", "sub bad", "도형 면적 기준")); } else d5.appendChild(el("span", "dash", (r.err || FARM.indexOf(jimokOf(r)) >= 0) ? "-" : "해당 없음"));
+        if (fe) { d5.appendChild(document.createTextNode(won(fe.v) + "원")); d5.appendChild(el("div", "sub", (fe.unk ? "진흥지역 확인 못해 " : fe.rate === FEE_IN ? "농업진흥지역 " : "진흥지역 밖 ") + Math.round(fe.rate * 100) + "%" + (fe.capped ? " · ㎡당 상한 5만원" : ""))); if (fe.est) d5.appendChild(el("div", "sub bad", "도형 면적 기준")); } else d5.appendChild(el("span", "dash", (r.err || FARM.indexOf(jimokOf(r)) >= 0) ? "-" : "해당 없음"));
         tr.appendChild(d5);
         if (!r.err) { tr.appendChild(cell(r, ["zone", "dist"], "용도지역·지구")); tr.appendChild(cell(r, ["farm", "env", "heri", "risk"], "다른 법령 등에 따른 지역·지구 등")); }
         else { var e = el("td", "", ""); e.colSpan = 2; tr.appendChild(e); }
