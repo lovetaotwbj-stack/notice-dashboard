@@ -67,6 +67,108 @@ def _hwp_para_text(rec):
     return "".join(out)
 
 
+# ---------------------------------------------------------------- 표 읽기
+# 표 칸의 글자를 줄줄이 늘어놓기만 하면 "300m 이상" 같은 값이 어느 항목의 값인지 알 수 없다.
+# 그래서 거리 값이 든 칸은 '위쪽 제목 칸 + 왼쪽 제목 칸'을 붙여  "▦ 주거밀집지역 (10호 이상): 300m 이상"  꼴의 한 줄로 만든다.
+TBL_MARK = "▦ "
+_VALUE = re.compile(r"\d[\d,]*(?:\.\d+)?\s*(?:킬로미터|미터|㎞|km|㎝|cm|m)(?![가-힣]*제곱|[²2㎡])")
+_SENT = re.compile(r"이격|거리|떨어|띄|부터")
+_FOOT = re.compile(r"(?<=[가-힣\)])\s*(?:\d{1,2}\)|[¹²³⁴⁵⁶⁷⁸⁹⁰]+)")
+
+
+def _norm(x):
+    return re.sub(r"\s+", " ", x).strip()
+
+
+def table_lines(cells):
+    """cells: [{r, c, rs, cs, t:[문단 글자…]}] → 줄 목록 (읽는 순서). 거리 값 칸은 제목과 묶어 한 줄로 만든다."""
+    cells = [c for c in cells if c is not None]
+    for c in cells:
+        c["x"] = _norm(" ".join(c["t"]))
+    cells = [c for c in cells if c["x"]]
+    for c in cells:
+        c["ps"] = [t for t in c["t"] if t.strip()]
+    if not cells:
+        return []
+    cells.sort(key=lambda c: (c["r"], c["c"]))
+    ncols = max(c["c"] + c["cs"] for c in cells)
+
+    def valuelike(c):
+        return bool(_VALUE.search(c["x"])) and not _SENT.search(c["x"])
+
+    first = min((c["r"] for c in cells if valuelike(c)), default=None)
+    out = []
+    for c in cells:
+        if first is None or not valuelike(c) or len(c["x"]) > 100:
+            out.extend(c["ps"])                                  # 그 밖의 칸은 예전처럼 문단 그대로
+            continue
+        left, top = [], []
+        for o in cells:
+            if o is c or valuelike(o):
+                continue
+            if o["c"] + o["cs"] <= c["c"] and o["r"] <= c["r"] < o["r"] + o["rs"]:
+                left.append(o)                                   # 같은 줄 왼쪽의 행 제목
+            elif o["r"] < first and o["r"] < c["r"] and o["c"] < c["c"] + c["cs"] and c["c"] < o["c"] + o["cs"] \
+                    and not (ncols > 1 and o["cs"] >= ncols):
+                top.append(o)                                    # 위쪽 열 제목 (표 전체를 덮는 표 제목은 제외)
+        heads = []
+        for o in sorted(left, key=lambda o: o["c"]) + sorted(top, key=lambda o: (o["r"], o["c"])):
+            h = _norm(_FOOT.sub("", o["x"]))
+            if h and h not in heads:
+                heads.append(h)
+        head = " ".join(heads)
+        if head and len(head) <= 40:
+            out.append(TBL_MARK + head + ": " + c["x"])
+        else:
+            out.extend(c["ps"])                                  # 제목을 믿고 붙이기 어려우면(너무 길면) 그대로
+    return out
+
+
+def _section_lines(raw, lines):
+    """hwp 구역 하나(압축을 푼 바이트)에서 문단 글자를 뽑아 lines에 더한다. 표는 칸 위치를 살려서 읽는다."""
+    stack = []                                 # 열려 있는 표 (표 안의 표까지)
+    i = 0
+
+    def close(tb):
+        ls = table_lines(tb["cells"])
+        if stack and stack[-1]["cur"] is not None:
+            stack[-1]["cur"]["t"].extend(ls)
+        else:
+            lines.extend(ls)
+
+    while i + 4 <= len(raw):
+        h = struct.unpack_from("<I", raw, i)[0]
+        i += 4
+        tag, lvl, size = h & 0x3FF, (h >> 10) & 0x3FF, h >> 20
+        if size == 0xFFF:
+            size = struct.unpack_from("<I", raw, i)[0]
+            i += 4
+        rec = raw[i:i + size]
+        i += size
+        while stack and lvl <= stack[-1]["lvl"]:        # 같거나 얕은 깊이의 기록이 나오면 표가 끝난 것
+            close(stack.pop())
+        if tag == 71 and rec[:4] == b" lbt":            # 표 시작
+            stack.append({"lvl": lvl, "cells": [], "cur": None, "ready": False})
+        elif tag == 77 and stack and lvl == stack[-1]["lvl"] + 1:
+            stack[-1]["ready"] = True
+        elif tag == 72 and stack and stack[-1]["ready"] and lvl == stack[-1]["lvl"] + 1 and len(rec) >= 16:
+            col, row, cs, rs = struct.unpack_from("<4H", rec, 8)
+            if row < 500 and col < 200:
+                c = {"r": row, "c": col, "cs": max(cs, 1), "rs": max(rs, 1), "t": []}
+                stack[-1]["cells"].append(c)
+                stack[-1]["cur"] = c
+        elif tag == 67:                                 # 문단 글자
+            for part in _hwp_para_text(rec).split("\n"):
+                part = part.strip()
+                if part:
+                    if stack and stack[-1]["cur"] is not None:
+                        stack[-1]["cur"]["t"].append(part)
+                    else:
+                        lines.append(part)
+    while stack:
+        close(stack.pop())
+
+
 def hwp_lines(data):
     """구형 hwp(5.x) 파일에서 문단별 글자를 뽑는다."""
     import olefile
@@ -83,21 +185,7 @@ def hwp_lines(data):
         raw = ole.openstream("/".join(e)).read()
         if compressed:
             raw = zlib.decompress(raw, -15)
-        i = 0
-        while i + 4 <= len(raw):
-            h = struct.unpack_from("<I", raw, i)[0]
-            i += 4
-            tag, size = h & 0x3FF, h >> 20
-            if size == 0xFFF:
-                size = struct.unpack_from("<I", raw, i)[0]
-                i += 4
-            rec = raw[i:i + size]
-            i += size
-            if tag == 67:                   # 문단 글자
-                for part in _hwp_para_text(rec).split("\n"):
-                    part = part.strip()
-                    if part:
-                        lines.append(part)
+        _section_lines(raw, lines)
     return lines
 
 
@@ -106,20 +194,20 @@ def _local(tag):
 
 
 def hwpx_lines(data):
-    """hwpx(zip+xml) 파일에서 문단별 글자를 뽑는다."""
+    """hwpx(zip+xml) 파일에서 문단별 글자를 뽑는다. 표는 칸 위치를 살려서 읽는다."""
     zf = zipfile.ZipFile(io.BytesIO(data))
     names = sorted((n for n in zf.namelist() if re.match(r"Contents/section\d+\.xml$", n)),
                    key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
     lines = []
 
-    def para(p):
+    def para(p, sink):
         own = []
 
         def flush():
             s = re.sub(r"\s+", " ", "".join(own)).strip()
             own.clear()
             if s:
-                lines.append(s)
+                sink.append(s)
 
         for run in p:
             if _local(run.tag) != "run":
@@ -132,24 +220,42 @@ def hwpx_lines(data):
                     own.append(" ")
                 elif t == "tbl":
                     flush()
+                    cells, ri = [], 0
                     for tr in c:
                         if _local(tr.tag) != "tr":
                             continue
+                        ci = 0
                         for tc in tr:
                             if _local(tc.tag) != "tc":
                                 continue
+                            cell = {"r": ri, "c": ci, "cs": 1, "rs": 1, "t": []}
                             for sl in tc:
-                                if _local(sl.tag) == "subList":
+                                k = _local(sl.tag)
+                                if k == "subList":
                                     for pp in sl:
                                         if _local(pp.tag) == "p":
-                                            para(pp)
+                                            para(pp, cell["t"])
+                                elif k == "cellAddr":
+                                    try:
+                                        cell["c"], cell["r"] = int(sl.get("colAddr")), int(sl.get("rowAddr"))
+                                    except (TypeError, ValueError):
+                                        pass
+                                elif k == "cellSpan":
+                                    try:
+                                        cell["cs"], cell["rs"] = max(int(sl.get("colSpan") or 1), 1), max(int(sl.get("rowSpan") or 1), 1)
+                                    except ValueError:
+                                        pass
+                            ci = cell["c"] + cell["cs"]
+                            cells.append(cell)
+                        ri += 1
+                    sink.extend(table_lines(cells))
         flush()
 
     for n in names:
         root = ET.fromstring(zf.read(n))
         for p in root:
             if _local(p.tag) == "p":
-                para(p)
+                para(p, lines)
     return lines
 
 
