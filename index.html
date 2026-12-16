@@ -564,7 +564,11 @@
     function isAdj(pre) {
       var t = pre.slice(-44);
       var m = /([가-힣A-Za-z0-9·]+(?:\s[가-힣A-Za-z0-9·]+)?)\s*경계(?:선)?\s*(?:으로|로)?\s*부터[^.;]{0,14}$/.exec(t);
-      if (m && /인접|토지|대지|부지/.test(m[1]) && !KNOWN.some(function (c) { c[1].lastIndex = 0; return c[1].test(m[1]); })) return true;
+      if (m && /인접|토지|대지|부지/.test(m[1]) && !KNOWN.some(function (c) { c[1].lastIndex = 0; return c[1].test(m[1]); })) {
+        var tail = m[0].replace(/^[\s\S]*?부터/, "");      // ‘…부지 경계로부터 주택 외벽 간 직선거리 200미터’ 처럼 경계 뒤에 주택 등이 나오면 그 대상으로부터의 거리다
+        if (KNOWN.some(function (c) { c[1].lastIndex = 0; return c[1].test(tail); })) return false;
+        return true;
+      }
       return /인접[가-힣]*\s*(?:토지|대지|부지)\s*(?:으로|로)?\s*부터[^.;]{0,14}$/.test(t);
     }
     function labelFor(cl, idx) {
@@ -580,6 +584,7 @@
       return g ? { name: g, ci: 50, pos: Math.max(0, idx - 40) } : { name: "발전시설 설치기준", ci: 90, pos: Math.max(0, idx - 30) };
     }
     /* 문장 전체를 보여 주기 위한 도우미 */
+    var CITEREF = /「[^」]*」\s*(?:별표\s*\d+(?:\s*의\s*\d+)?\s*|제\s*\d+\s*조(?:\s*의\s*\d+)?(?:\s*제\s*\d+\s*[항호])*(?:\s*[가-하]목)?(?:\s*(?:및|또는|,)\s*(?:같은\s*[조항]\s*)?제\s*\d+\s*[조항호](?:\s*제\s*\d+\s*[항호])*)*\s*)(?:에\s*따른|에\s*따라|에\s*의한|에서\s*정한)\s*/g;
     var CITE = /\((?=[^)]*(?:법|령|규칙|제\s*\d+\s*조|별표))[^)]*\)|「[^」]*」/g;
     var ENUM = /^\s*(?:[①-⑳㉑-㉟㉠-㉻]|\d+(?:\s*의\s*\d+)?\s*[.)]|[가-힣]\s*[.)]|\(\s*[\d가-힣]+\s*\))\s*/;
     function nonTerm(t) { return /(?:되|며|고|서|여|면|는|은|를|을|에|로|과|와|및|또는|,|:|·)\s*$/.test(t); }
@@ -593,6 +598,7 @@
       s = s.replace(/([.;\u203a])\s*\d{1,2}\s*[.)]?\s*$/, "$1");      // 문장 끝에 남은 다음 번호(…없다.1)
       s = s.replace(/([가-힣\u203a])\s*\d{1,2}\s*[.)](?=\s*(?:[「가-힣(]|$))/g, "$1. ");      // 항목 번호가 문장 끝에 붙은 것(…아니할 것2.)은 번호를 떼고 문장을 끝낸다
       s = s.replace(/([)）])\s*\d{1,2}\s*\.\s*$/, "$1");      // 괄호 끝에 붙은 다음 번호(…1,500미터)2.)
+      s = s.replace(CITEREF, "");      // 「관광진흥법」 제2조제6호 및 같은 조 제7호에 따른 → (법령 이름과 함께 조·호 인용까지 지운다)
       s = s.replace(CITE, "").replace(ENUM, "");
       s = s.replace(/([.;]?)\s*(\u2039[^\u203a]*\u203a)\s*([.;]?)/g, function (m, a, t, b) { return (a || b || "") + " " + t + " "; });      // 문장부호는 개정 표시 앞에 오게(…것. <개정 …>)
       return s.replace(/\s+/g, " ").trim();
