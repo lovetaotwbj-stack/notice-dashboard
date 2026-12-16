@@ -1,11 +1,22 @@
 {
- "updated": "2026-12-16 12:29",
+ "updated": "2026-12-16 13:11",
  "query": "태양광",
  "lookbackDays": 30,
- "siteTotal": 10367,
+ "siteTotal": 10368,
  "source": "환경영향평가정보지원시스템 소규모환경영향평가 사업조회",
  "sourceUrl": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
  "items": [
+  {
+   "id": "GW20260211_106693",
+   "perCd": "GW20260211",
+   "seq": "106693",
+   "title": "원주시 문막읍 건등리 1001-1번지 일원 태양광발전시설 부지조성사업",
+   "receipt": "2026-12-16",
+   "done": "",
+   "status": "본협의(진행)",
+   "firstSeen": "2026-12-16",
+   "operator": "주식회사 제이피홀딩스"
+  },
   {
    "id": "ND20260329_106658",
    "perCd": "ND20260329",
