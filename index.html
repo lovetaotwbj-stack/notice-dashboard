@@ -537,6 +537,7 @@
        2차: 그 안에서 ‘이격’ 또는 ‘거리’ 가까이에 거리 숫자·단위(미터 등)가 든 조항만 가져온다.
        무엇으로부터의 거리인지(주택, 도로, 자연취락지구 …)는 글에서 읽어 항목 이름으로 삼는다. (정해진 항목에 한정하지 않음) */
     var ANCH = /태양광|발전\s*시설/;
+    var NONSOL = /풍력|수력|조력|지열|연료전지|바이오|화력|원자력|열병합/;
     var KNOWN = [
       ["주택·주거밀집지역", /주거\s*밀집\s*지역|주택/g],
       ["도로", /도로|주진입로/g],
@@ -635,9 +636,18 @@
         var nm = head.split(/[,，]/)[0].replace(/\s*등$/, "").trim();
         add(best ? { name: best.name, ci: best.ci, pos: 0 } : { name: nm.length >= 2 && nm.length <= 14 ? nm : "표 기준", ci: 50, pos: 0 }, 0, line, m[1] + unitOf(m[2]), src);
       }
+      /* 태양광이 아닌 발전시설(풍력·수력·지열·연료전지 등)의 기준은 제외한다. (‘발전시설’이라는 말만 같아서 딸려 오는 것을 막는다) */
+      function offTopic(t) { return NONSOL.test(t) && !/태양\s*광|태양\s*열/.test(t); }
       function feed(lines, src) {
-        var raws = lines || [];
+        var raws = lines || [], skip = [], wl = -1;      // wl: 제외 중인 제목의 번호 깊이(-1이면 제외 중 아님)
         raws.forEach(function (raw, i) {
+          var lv = lvOf(raw);
+          if (wl >= 0 && ((lv > 0 && lv <= wl) || (lv <= wl && /태양\s*광/.test(raw)))) wl = -1;      // 같은 깊이 이상의 새 항목이 나오면 제외 끝
+          if (wl < 0 && offTopic(raw)) wl = lv;      // 풍력 등 제목이 나오면 그 아래 세부 항목도 함께 제외
+          skip[i] = wl >= 0;
+        });
+        raws.forEach(function (raw, i) {
+          if (skip[i]) return;
           var parts = segs(tidy(raw));
           if (!parts.length) return;
           var last = parts.length - 1, k = i + 1, n = 0;
@@ -646,7 +656,7 @@
             parts[last] += " " + tidy(raws[k]); k++; n++;
           }
           parts.forEach(function (cl) {
-            if (cl.length < 6) return;
+            if (cl.length < 6 || offTopic(cl)) return;
             var m, prev = null, prevIdx = -1, ents = [];
             if (/이격|거리|떨어|띄|부터/.test(cl)) {
               DIST.lastIndex = 0;
@@ -673,10 +683,10 @@
           });
         });
       }
-      (d.law || []).forEach(function (a) { a.groups.forEach(function (g) { feed(g.lines, shortSrc(a.ref)); }); });
+      (d.law || []).forEach(function (a) { if (offTopic(a.ref || "")) return; a.groups.forEach(function (g) { feed(g.lines, shortSrc(a.ref)); }); });
       (d.byl || []).forEach(function (b) {
         (b.groups || []).forEach(function (g) {
-          if (!(g.lines || []).some(function (l) { return ANCH.test(l); })) return;      // 1차 키워드가 없는 항목은 제외
+          if (!(g.lines || []).some(function (l) { return ANCH.test(l) && !offTopic(l); })) return;      // 1차 키워드가 없는(풍력 등만 있는) 항목은 제외
           feed(g.lines, shortSrc(b.name));
         });
       });
