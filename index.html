@@ -151,6 +151,7 @@
   .lchip.eco1 { background: var(--new-soft); color: var(--new); font-weight: 600; }
   .lchip.eco2 { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .lchip.eco3 { background: var(--done-soft); color: var(--done); font-weight: 600; }
+  .lchip.touch { opacity: .7; border: 1px dashed currentColor; }
   .lchip.fail { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
   .p4-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
   .p4-saved input { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; width: 240px; max-width: 100%; }
@@ -1371,6 +1372,35 @@
         out.eco = { shares: sh, vshares: vsh, n: fs.length };
       }).catch(function (e) { out.eco = { err: (e && e.message) || "오류" }; });
     }
+    /* 지번(PNU)별 토지이용계획: V-World ‘토지이용계획속성’ — 토지이음 확인서와 같은 종류의 정보(포함·저촉·접합 구분) */
+    var ZONE_NM = /(?:주거|상업|공업|녹지|관리|농림|자연환경보전)지역$|^(?:도시|관리|농림)지역$/, HERI_NM = /문화재|문화유산|국가유산|역사문화환경/, FARMZ_NM = /농업진흥|농업보호/;
+    function luGroup(code, nm) {
+      code = String(code || "");
+      if (/^UQA/.test(code) || ZONE_NM.test(nm)) return "zone";
+      if (/^UQ/.test(code) || /^UD/.test(code)) return "dist";
+      if (HERI_NM.test(nm)) return "heri";
+      if (FARMZ_NM.test(nm) || /영농여건|산지|산림|임업|백두대간/.test(nm)) return "farm";
+      if (/급경사|재해|붕괴|침수|산사태/.test(nm)) return "risk";
+      return "env";
+    }
+    function findBy(o, key, out) {
+      if (Array.isArray(o)) o.forEach(function (x) { findBy(x, key, out); });
+      else if (o && typeof o === "object") { if (key in o) out.push(o); else Object.keys(o).forEach(function (k) { findBy(o[k], key, out); }); }
+      return out;
+    }
+    function loadLU(pnu, out) {
+      if (!pnu) return Promise.resolve();
+      return call("ned/data/getLandUseAttr", { pnu: pnu, numOfRows: 300, pageNo: 1 }).then(function (d) {
+        var rows = findBy(d, "prposAreaDstrcCodeNm", []), seen = {}, hs = [];
+        rows.forEach(function (x) {
+          var nm = String(x.prposAreaDstrcCodeNm || "").trim(), cf = String(x.cnflcAt || "1").trim(), k = nm + "|" + cf;
+          if (!nm || seen[k]) return; seen[k] = 1;
+          hs.push({ ly: { id: String(x.prposAreaDstrcCode || ""), name: nm, g: luGroup(x.prposAreaDstrcCode, nm), lu: 1 }, props: [{}], cf: cf, cfNm: String(x.cnflcAtNm || "").trim() });
+        });
+        if (!hs.length) return;      // 비어 있으면 믿지 않고 예전 방식(도형 겹침)으로 대신 조회한다
+        out.hits = hs; out.luOk = true;
+      }).catch(function (e) { if (e && FATAL[e.code]) throw e; });
+    }
     function review(p) {
       var c = p.cands[p.sel], out = { q: p.q, addr: c.addr, miss: 0, hits: [], err: "" };
       var q0 = { service: "data", request: "GetFeature", version: "2.0", data: "LP_PA_CBND_BUBUN", size: 1, crs: "EPSG:4326", geometry: "true", attribute: "true" }; if (c.pnu) q0.attrFilter = "pnu:=:" + c.pnu; else q0.geomFilter = "POINT(" + c.x + " " + c.y + ")";
@@ -1382,7 +1412,9 @@
           var jb = String(pr.jibun || ""), mk = /([가-힣])$/.exec(jb);
           out.jimok = mk ? (JIMOK[mk[1]] || mk[1]) : "-"; out.area = polys.length ? areaOf(polys) : null;
           out.jiga = pr.jiga ? Number(pr.jiga) : null; out.jigaYear = pr.gosi_year || "";
-          return Promise.all([loadReg(c.pnu || pr.pnu, out), loadEco(polys, out)]).then(function () {
+          return Promise.all([loadReg(c.pnu || pr.pnu, out), loadEco(polys, out), loadLU(c.pnu || pr.pnu, out)]).then(function () {
+          if (out.luOk) return out;      // 지번별 토지이용계획을 받았으면 도형 겹침 조회는 하지 않는다
+          out.via = "layer";
           if (!flt) { out.err = "필지 도형을 받지 못해 규제 구역은 조회하지 못했습니다"; return out; }
           out.approx = flt.approx;
           return pool(L.map(function (ly) {
@@ -1442,14 +1474,16 @@
                  ["정부24", "https://www.gov.kr/"], ["인터넷등기소", "https://www.iros.go.kr/"], ["디스코", "https://www.disco.re/"]];
     function won(n) { return n == null || isNaN(n) ? "-" : n.toLocaleString("ko-KR"); }
     function nameOf(h) {
+      if (h.ly.lu) return h.ly.name + (h.cf && h.cf !== "1" && h.cfNm ? " (" + h.cfNm + ")" : "");
       if (h.ly.g === "zone") { var u = []; h.props.forEach(function (p) { if (p.uname && u.indexOf(p.uname) < 0) u.push(p.uname); }); return u.length ? u.join(", ") : h.ly.name; }
       return h.ly.name;
     }
     function cell(r, gs, label) {
       var td = el("td", "p4-c"); td.setAttribute("data-label", label);
       var hs = r.hits.filter(function (h) { return gs.indexOf(h.ly.g) >= 0; });
-      hs.sort(function (a, b) { return L.indexOf(a.ly) - L.indexOf(b.ly); });
-      hs.forEach(function (h) { var c = el("span", "lchip " + h.ly.g, nameOf(h)); td.appendChild(c); });
+      var ORD = { zone: 0, dist: 1, farm: 2, env: 3, heri: 4, risk: 5 };
+      hs.sort(function (a, b) { return (ORD[a.ly.g] - ORD[b.ly.g]) || (L.indexOf(a.ly) - L.indexOf(b.ly)); });
+      hs.forEach(function (h) { var c = el("span", "lchip " + h.ly.g + (h.cf === "3" ? " touch" : ""), nameOf(h)); td.appendChild(c); });
       var miss = (r.fail || []).filter(function (n) { return L.some(function (l) { return l.name === n && gs.indexOf(l.g) >= 0; }); });
       if (miss.length) { var w = el("span", "lchip fail", "확인 못함 " + miss.length); w.title = miss.join(", "); td.appendChild(w); }
       if (!hs.length && !miss.length) td.appendChild(el("span", "dash", r.err ? "-" : "해당 없음"));
@@ -1462,7 +1496,7 @@
     function feeOf(r) {
       var a = areaVal(r);
       if (FARM.indexOf(jimokOf(r)) < 0 || !a || !r.jiga) return null;
-      var inZone = (r.hits || []).some(function (h) { return h.ly && h.ly.name === "농업진흥지역"; });
+      var inZone = (r.hits || []).some(function (h) { return h.ly && h.cf !== "3" && (h.ly.name === "농업진흥지역" || (h.ly.lu && FARMZ_NM.test(h.ly.name))); });      // 지번별 조회: 농업진흥구역·농업보호구역(둘 다 진흥지역 안). ‘접합’은 안이 아니므로 제외
       var unk = !inZone && (r.fail || []).indexOf("농업진흥지역") >= 0;      // 진흥지역 여부를 확인하지 못함
       var rate = inZone ? FEE_IN : FEE_OUT, unit = r.jiga * rate, capped = unit > FEE_CAP;
       if (capped) unit = FEE_CAP;
@@ -1471,7 +1505,7 @@
     function r1(n) { return Math.round(n * 10) / 10; }
     var PY = 0.3025;      // 1제곱미터 = 0.3025평
     var HERI = "국가유산보호도";
-    function heriHit(r) { return !r.err && (r.hits || []).some(function (h) { return h.ly && h.ly.name === HERI; }); }
+    function heriHit(r) { return !r.err && (r.hits || []).some(function (h) { return h.ly && h.cf !== "3" && (h.ly.name === HERI || (h.ly.lu && h.ly.g === "heri")); }); }
     function heriFail(r) { return !r.err && (r.fail || []).indexOf(HERI) >= 0; }
     function heriCell(r) {
       var td = el("td", "p4-c p4-heri"); td.setAttribute("data-label", "국가유산보호구역");
@@ -1507,7 +1541,7 @@
       results.forEach(function (r, i) {
         var tr = el("tr");
         var a = el("td", "t"); a.appendChild(el("div", "", r.addr)); if (r.err) a.appendChild(el("div", "sub bad", r.err));
-        if (r.approx) a.appendChild(el("div", "sub", "도형이 복잡해 사각 범위로 조회(실제보다 넓게 잡힐 수 있음)"));
+        if (r.via === "layer" && !r.err) a.appendChild(el("div", "sub", "지번별 조회 실패 → 필지 모양 겹침으로 대신 조회"));
         tr.appendChild(a);
         var g = r.reg || null;
         var d1 = el("td", "p4-c", (g && g.lndcgrCodeNm) || r.jimok || "-"); d1.setAttribute("data-label", "지목"); tr.appendChild(d1);
@@ -1607,6 +1641,7 @@
         return { response: { status: "OK", result: { featureCollection: { features: [{ properties: { pnu: pnu, jibun: (hash(pnu) % 900 + 1) + "-" + (hash(pnu) % 9 + 1) + ["전", "답", "임", "대"][hash(pnu) % 4], gosi_year: "2025", jiga: String(8000 + hash(pnu) % 90000) }, geometry: { type: "Polygon", coordinates: [[[x0, y0], [x0 + dx, y0], [x0 + dx, y0 + dy], [x0, y0 + dy], [x0, y0]]] } }] } } } };
       }
       if (op === "ned/data/ladfrlList") { var hh = hash(p.pnu); return { ladfrlVOList: { totalCount: "1", ladfrlVOList: [{ pnu: p.pnu, lndcgrCodeNm: ["전", "답", "임야", "대"][hh % 4], lndpclAr: String(300 + hh % 4000) + ".5", regstrSeCodeNm: hh % 4 === 2 ? "임야대장" : "토지대장", posesnSeCodeNm: ["개인", "법인", "국유지", "종중"][hh % 4], cnrsPsnCo: String(1 + hh % 3), lastUpdtDt: "2025-10-0" + (1 + hh % 8) }] } }; }
+      if (op === "ned/data/getLandUseAttr") { var hl = hash(p.pnu), f = [{ prposAreaDstrcCodeNm: ["생산관리지역", "계획관리지역", "자연녹지지역", "농림지역"][hl % 4], prposAreaDstrcCode: "UQA" + (100 + hl % 4), cnflcAt: "1", cnflcAtNm: "포함" }, { prposAreaDstrcCodeNm: "가축사육제한구역", prposAreaDstrcCode: "UMZ100", cnflcAt: "1", cnflcAtNm: "포함" }]; if (hl % 3 === 0) f.push({ prposAreaDstrcCodeNm: "농업진흥구역", prposAreaDstrcCode: "UFA100", cnflcAt: "1", cnflcAtNm: "포함" }); if (hl % 5 === 0) f.push({ prposAreaDstrcCodeNm: "국가지정문화유산구역", prposAreaDstrcCode: "UO0510", cnflcAt: "2", cnflcAtNm: "저촉" }); if (hl % 7 === 0) f.push({ prposAreaDstrcCodeNm: "하천구역", prposAreaDstrcCode: "UJA100", cnflcAt: "3", cnflcAtNm: "접합" }); return { landUses: { field: f } }; }
       var hit = /UQ11[1-4]/.test(p.data) ? /UQ113|UQ112/.test(p.data) && h2 % 2 === 0 : h2 % 5 === 0;
       return { response: { status: hit ? "OK" : "NOT_FOUND", result: hit ? { featureCollection: { features: [{ properties: { uname: /UQ113/.test(p.data) ? "농림지역" : "계획관리지역", dyear: "2025" } }] } } : undefined } };
     }
