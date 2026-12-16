@@ -383,6 +383,8 @@ def build_solar(sess, items, byl):
         fresh = old and old.get("v") == SV and old.get("histNo") == it["histNo"]
         if fresh and old.get("bylTotal", 0) != len(byl.get(alr, [])):
             fresh = False                   # 별표 목록이 달라졌다(개정 직후 법제처 목록이 늦게 채워진 경우 등) → 다시 분석
+        if fresh and old.get("refMiss"):
+            fresh = False                   # 본문이 가리키는 별표가 법제처 목록에 아직 없었다(개정 직후 등) → 다음 수집 때 다시 확인
         if fresh and old.get("lawv") == solar.LAWV and not (old.get("unread") and old.get("tries", 1) < MAX_TRIES):
             continue
         try:
@@ -452,6 +454,7 @@ def build_solar(sess, items, byl):
                "law": law,
                "byl": [{"id": r["id"], "name": r["name"], "file": r["file"], "ok": r["ok"], "why": r.get("why"),
                         "ref": bool(r.get("ref")), "groups": r["groups"]} for r in rows],
+               "refMiss": bool(refs) and not any(isref(e) for e in entries),
                "bylTotal": len(byl.get(alr, [])), "skipped": len(byl.get(alr, [])) - len(entries),
                "unread": unread, "tries": tries}
         write_json(_solar_path(alr), out)
