@@ -50,6 +50,14 @@ def _hwp_para_text(rec):
     i, n = 0, len(rec) // 2 * 2
     while i < n:
         ch = rec[i] | (rec[i + 1] << 8)
+        if 0xD800 <= ch < 0xDC00 and i + 3 < len(rec) + 0 and 0xDC00 <= (rec[i + 2] | (rec[i + 3] << 8)) < 0xE000:
+            lo = rec[i + 2] | (rec[i + 3] << 8)      # 드물게 쓰는 한자 등은 두 칸(서로게이트 쌍)으로 저장되어 있다
+            out.append(chr(0x10000 + ((ch - 0xD800) << 10) + (lo - 0xDC00)))
+            i += 4
+            continue
+        if 0xD800 <= ch < 0xE000:                    # 짝이 맞지 않는 조각은 버린다 (저장할 때 오류가 나지 않도록)
+            i += 2
+            continue
         if ch >= 32:
             out.append(chr(ch))
             i += 2
