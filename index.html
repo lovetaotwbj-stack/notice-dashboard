@@ -730,6 +730,11 @@
       }
       var un = (d.unread || []);
       if (un.length) box.appendChild(el("div", "sm", "자동으로 읽지 못한 별표 " + un.length + "건이 있습니다. 아래 별표·서식 목록에서 직접 확인해 주세요: " + un.slice(0, 4).join(", ") + (un.length > 4 ? " 외" : "")));
+      var bs = (d.byl || []).map(function (b) {
+        var n = (b.groups || []).length;
+        return (b.name || "별표").replace(/\s*\(.*$/, "") + " — " + (b.ok === false ? "읽지 못함" + (b.why ? "(" + b.why + ")" : "") : n ? "태양광 관련 " + n + "건" : "관련 내용 없음");
+      });
+      if (bs.length) box.appendChild(el("div", "sm", "읽은 별표 " + bs.length + "건: " + bs.slice(0, 8).join(" · ") + (bs.length > 8 ? " 외 " + (bs.length - 8) + "건" : "")));      // 어느 별표를 읽었고 결과가 어땠는지(원인 확인용)
       box.appendChild(el("div", "sm", "‘태양광·발전시설·신재생에너지’가 들어 있는 규정에서 거리·경사 기준을 자동으로 뽑은 결과입니다. 누락이나 잘못 묶인 부분이 있을 수 있으니 중요한 판단은 ‘전체 발췌’와 원문으로 확인해 주세요." + (d.readAt ? " (분석 " + d.readAt + ")" : "")));
     }
     function loadSolar(it, box) {
