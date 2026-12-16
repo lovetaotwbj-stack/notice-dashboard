@@ -51,9 +51,13 @@ def main():
         return
     want = {t["histNo"]: t for t in targets if t.get("histNo")}
 
-    sess = fm.open_session(fo.BASE + "/")
     rows = {}                                   # histNo -> [별표 원본 행]
-    for kw in fo.KEYWORDS:
+    try:
+        sess = fm.open_session(fo.BASE + "/")
+    except Exception as e:
+        sess = None
+        print("※ 법제처에 접속하지 못해 별표 목록·파일 확인은 건너뛰고, 저장소에 저장된 분석 결과만 보여 줍니다.")
+    for kw in (fo.KEYWORDS if sess else []):
         page, total = 1, None
         while page <= fo.MAX_PAGES:
             d = fo.api_json(sess, fo.SEARCH_URL, {"target": "ordinbyl", "search": "2", "query": kw,
@@ -80,7 +84,7 @@ def main():
         print("\n" + "=" * 70)
         print(f"■ {t['org']} {t['name']} (일련번호 {h}, 시행 {t.get('enforce')})")
         lst = rows.get(h, [])
-        if not lst:
+        if sess is not None and not lst:
             print("  ▶ 법제처 별표 목록에 이 조례의 별표가 하나도 없습니다. (별표 수집 단계에서 빠짐)")
         for r in lst:
             nm = fo.clean(r.get("별표명"))
@@ -127,9 +131,9 @@ def main():
         print(f"      분석 방식 v{s.get('v')} (현재 v{fo.SV}) / 분석 {s.get('readAt')} / 저장된 일련번호 {s.get('histNo')} "
               f"{'(현재와 같음)' if s.get('histNo') == t.get('histNo') else '(현재와 다름!)'}")
         print(f"      별표 전체 {s.get('bylTotal')}건 중 제외 {s.get('skipped')}건 / 읽지 못함 {s.get('unread')} / 시도 {s.get('tries')}회")
-        print(f"      조례 본문에서 찾은 조문 {len(s.get('law') or [])}개")
+        print(f"      조례 본문에서 찾은 조문 {len(s.get('law') or [])}개 / 본문이 가리키는 별표를 못 찾음(재확인 대기): {s.get('refMiss')}")
         for b in s.get("byl", []):
-            print(f"        - {b.get('name')}: {'읽음' if b.get('ok') else '못 읽음 ' + str(b.get('why') or '')}, 태양광 묶음 {len(b.get('groups') or [])}개")
+            print(f"        - {b.get('name')}: {'읽음' if b.get('ok') else '못 읽음 ' + str(b.get('why') or '')}{' [본문 지정]' if b.get('ref') else ''}, 태양광 묶음 {len(b.get('groups') or [])}개")
 
 
 if __name__ == "__main__":
