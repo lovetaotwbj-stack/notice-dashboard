@@ -20,7 +20,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px} td,th{
 <script src="vworld-config.js"></script>
 <script>
 (function () {
-  var C = window.VWORLD_CONFIG || {}, KEY = C.key, DOMAIN = C.domain || location.hostname, API = "https://api.vworld.kr/";
+  var C = window.VWORLD_CONFIG || {}, KEY = String(C.key || "").trim(), DOMAIN = String(C.domain || location.hostname).trim(), API = "https://api.vworld.kr/";
   var out = document.getElementById("out");
   function say(t, bad) { var d = document.createElement("p"); d.textContent = t; if (bad) d.className = "bad"; out.appendChild(d); }
   function qs(p) { return Object.keys(p).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(p[k]); }).join("&"); }
