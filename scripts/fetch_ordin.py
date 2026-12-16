@@ -335,7 +335,7 @@ def collect_byl(sess, items):
 
 
 SOLAR_DIR = OUT_DIR / "solar"
-SV = 1                                   # 분석 방식을 바꾸면 올려서 전체를 다시 분석한다
+SV = 2                                   # 분석 방식을 바꾸면 올려서 전체를 다시 분석한다
 FORM_RE = re.compile(r"별지|제\s*\d+\s*호\s*서식|신청서|서약서|동의서|위임장|확인서|심의조서")
 MAX_TRIES = 3
 
