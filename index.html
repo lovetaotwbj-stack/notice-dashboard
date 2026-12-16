@@ -1549,7 +1549,7 @@
                  ["정부24", "https://www.gov.kr/"], ["인터넷등기소", "https://www.iros.go.kr/"], ["디스코", "https://www.disco.re/"]];
     function won(n) { return n == null || isNaN(n) ? "-" : n.toLocaleString("ko-KR"); }
     function nameOf(h) {
-      if (h.ly.lu) return h.ly.name + (h.cf && h.cf !== "1" && h.cfNm ? " (" + h.cfNm + ")" : "");
+      if (h.ly.lu) return h.ly.name + (h.cf === "3" && h.cfNm ? " (" + h.cfNm + ")" : "");      // (접합)만 표시한다. (저촉)은 붙이지 않는다
       if (h.ly.g === "zone") { var u = []; h.props.forEach(function (p) { if (p.uname && u.indexOf(p.uname) < 0) u.push(p.uname); }); return u.length ? u.join(", ") : h.ly.name; }
       return h.ly.name;
     }
