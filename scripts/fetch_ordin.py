@@ -389,10 +389,21 @@ def build_solar(sess, items, byl):
     stop = False
     streak = 0
     pauses = 0
+    def _prio(it):
+        # 최근 개정된 조례 중 아직 제대로 분석되지 않은 것을 먼저 처리한다(개정 직후에는 별표 목록이 늦게 채워져 문제가 잦고,
+        # 시도·도 순서대로만 처리하면 뒤쪽 지역이 번번이 밀린다)
+        o = _load_solar(it["alrNo"])
+        stale = not (o and o.get("v") == SV and o.get("histNo") == it["histNo"]) or (o and "refMiss" not in o and o.get("bylTotal", 0) == 0)
+        ymd = re.sub(r"\D", "", str(it.get("enforce") or ""))[:8]
+        recent = bool(ymd) and ymd >= (datetime.now(timezone.utc) - timedelta(days=150)).strftime("%Y%m%d")
+        return 0 if (stale and recent) else 1
+    items = sorted(items, key=_prio)
     for it in items:
         alr = it["alrNo"]
         old = _load_solar(alr)
         fresh = old and old.get("v") == SV and old.get("histNo") == it["histNo"]
+        if fresh and "refMiss" not in old and old.get("bylTotal", 0) == 0:
+            fresh = False                   # 별표 0건으로 저장된 이전 기록은 한 번 더 확인한다(본문이 가리키는 별표 확인용)
         if fresh and old.get("bylTotal", 0) != len(byl.get(alr, [])):
             fresh = False                   # 별표 목록이 달라졌다(개정 직후 법제처 목록이 늦게 채워진 경우 등) → 다시 분석
         if fresh and old.get("refMiss"):
