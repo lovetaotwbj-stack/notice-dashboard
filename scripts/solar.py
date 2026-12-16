@@ -11,7 +11,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 # ① 1차 키워드: 이 말이 들어 있는 조문(별표는 해당 항목)만 '태양광 관련 규정'으로 봅니다.
-LAWV = 2                                 # 조례 본문 발췌 방식 버전 (바꾸면 본문 쪽만 다시 만든다. 별표 파일은 다시 받지 않는다)
+LAWV = 3                                 # 조례 본문 발췌 방식 버전 (바꾸면 본문 쪽만 다시 만든다. 별표 파일은 다시 받지 않는다)
 ANCHOR = re.compile(r"태양광|발전\s*시설")
 # ② 함께 보여 줄 만한 말: ①이 있는 규정 안에서만 눈에 띄게 표시합니다.
 EXTRA = re.compile(r"이격\s*거리|경사도|주거\s*밀집\s*지역|자연\s*취락\s*지구|관광")
@@ -320,7 +320,8 @@ def pick_groups(lines, whole=False):
     return groups
 
 
-def _group(lines, take, ctx):
+def _group(lines, take, ctx, max_chars=None):
+    max_chars = max_chars or MAX_GROUP_CHARS
     take = list(take)
     while len(take) > 1 and level_of(lines[take[-1]]) is None and len(lines[take[-1]].replace(" ", "")) <= 14:
         take.pop()                          # 표 머리글처럼 짧게 딸려 온 끝줄은 뺀다
@@ -328,7 +329,7 @@ def _group(lines, take, ctx):
     for t in take:
         s = lines[t]
         total += len(s)
-        if total > MAX_GROUP_CHARS:
+        if total > max_chars:
             out.append("…(이하 생략: 원문에서 확인해 주세요)")
             break
         out.append(s)
@@ -392,7 +393,42 @@ def law_groups(blocks):
     return out
 
 
-def file_groups(data):
-    """별표 파일에서 태양광 관련 규정을 뽑는다. 결과: groups 목록 (없으면 [])"""
+# ---------------------------------------------------------------- 본문이 가리키는 별표
+_BYL_REF = re.compile(r"별표\s*(\d+)(?:\s*의\s*(\d+))?")
+
+
+def byl_key(name, no=""):
+    """별표 이름(또는 번호)에서 '32', '1의2' 같은 번호 표시를 뽑는다."""
+    m = _BYL_REF.search(name or "")
+    if m:
+        return m.group(1) + ("의" + m.group(2) if m.group(2) else "")
+    n = re.sub(r"\D", "", no or "")
+    return str(int(n)) if n else ""
+
+
+def ref_nums(law):
+    """조례 본문의 태양광·발전시설 규정이 '별표 N'을 가리키면 그 번호를 모은다. (영·법 등 다른 법령의 별표는 제외)
+    예) '… 태양광발전 및 풍력발전 시설 설치 허가기준은 별표 32와 같다.' → {'32'}"""
+    out = set()
+    for a in law or []:
+        for g in a.get("groups", []):
+            for line in g.get("lines", []):
+                if not ANCHOR.search(line):
+                    continue
+                for m in _BYL_REF.finditer(line):
+                    before = line[max(0, m.start() - 6):m.start()].rstrip()
+                    if re.search(r"(?:영|령|법|규칙|」|\))$", before):      # '영 별표 1의2', '「건축법 시행령」 별표 1' 처럼 다른 법령의 별표
+                        continue
+                    out.add(m.group(1) + ("의" + m.group(2) if m.group(2) else ""))
+    return out
+
+
+def file_groups(data, whole=False):
+    """별표 파일에서 태양광 관련 규정을 뽑는다. 결과: groups 목록 (없으면 [])
+    whole=True: 조례 본문이 이 별표를 태양광 설치 기준으로 지정한 경우 → 키워드를 따지지 않고 별표 전체를 가져온다."""
     lines = file_lines(data)
+    if whole:
+        if not lines:
+            return [], 0
+        return [_group(lines, range(len(lines)), None, max_chars=9000)], len(lines)
     return clean_groups(pick_groups(lines)), len(lines)
