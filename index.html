@@ -110,6 +110,7 @@
   .o-solar .sr:first-child { border-top: 0; }
   .o-solar .sr .k { font-weight: 700; word-break: keep-all; }
   .o-solar .sr .v .tx { word-break: keep-all; }
+  .o-solar .sr .v .it + .it { margin-top: 6px; padding-top: 6px; border-top: 1px dotted var(--line); }
   .o-solar .sr .v .src2 { display: block; font-size: 10px; color: var(--muted); opacity: .85; margin-top: 1px; }
   .o-solar .chip { display: inline-block; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 8px; margin-left: 6px; white-space: nowrap; }
   .o-solar .tog { margin-top: 10px; }
@@ -683,14 +684,17 @@
     }
     function renderSummary(box, rows) {
       var wrap = el("div", "sum");
-      var shown = {};
+      var shown = {}, vbox = {};
       rows.forEach(function (r) {
         shown[r.cat] = (shown[r.cat] || 0) + 1;
         if (shown[r.cat] > (r.cat === "발전시설 설치기준" ? 1 : 3)) return;      // 설치기준은 대표 1건만
+        var it = el("div", "it");
+        it.appendChild(el("span", "tx", r.text));
+        it.appendChild(el("span", "src2", "출처: " + r.src));
+        if (vbox[r.cat]) { vbox[r.cat].appendChild(it); return; }      // 같은 항목 이름은 한 번만 쓰고 내용만 아래로 이어 붙인다
         var row = el("div", "sr");
         row.appendChild(el("div", "k", r.cat));
-        var v = el("div", "v"), tx = el("span", "tx", r.text); v.appendChild(tx);
-        v.appendChild(el("span", "src2", "출처: " + r.src));
+        var v = el("div", "v"); v.appendChild(it); vbox[r.cat] = v;
         row.appendChild(v); wrap.appendChild(row);
       });
       box.appendChild(wrap);
