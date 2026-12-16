@@ -645,7 +645,8 @@
       }
       /* 태양광이 아닌 발전시설(풍력·수력·지열·연료전지 등)의 기준은 제외한다. (‘발전시설’이라는 말만 같아서 딸려 오는 것을 막는다) */
       function offTopic(t) { return NONSOL.test(t) && !/태양\s*광|태양\s*열/.test(t); }
-      function feed(lines, src) {
+      var ANCHX = /태양|발전\s*(?:시설|설비)|신?재생\s*에너지/;
+      function feed(lines, src, gate) {
         var raws = [], skip = [], wl = -1;      // wl: 제외 중인 제목의 번호 깊이(-1이면 제외 중 아님)
         (lines || []).forEach(function (raw) {      // 한 줄에 ①②③ 항이 붙어 있으면 항마다 나눈다. 풍력 등 다른 발전 방식의 항은 통째로 뺀다
           var ps = raw.split(/(?=[②-⑳㉑-㉟])/);
@@ -671,8 +672,15 @@
             bk.forEach(function (j) { skip[j] = true; });
           });
         });
+        var okA = [], stk = [];      // (조문 제목에 발전시설 말이 없을 때) 그 줄이나 윗 항목에 태양광·발전시설 말이 있는 줄만 본다 — 다른 건축물 조항에 딸려 온 거리 숫자를 막는다
+        raws.forEach(function (raw, i) {
+          var lv = lvOf(raw), has = ANCHX.test(raw);
+          if (lv > 0) { while (stk.length && stk[stk.length - 1].lv >= lv) stk.pop(); stk.push({ lv: lv, has: has }); okA[i] = stk.some(function (q) { return q.has; }); }
+          else okA[i] = has || (i > 0 && okA[i - 1]);
+        });
         raws.forEach(function (raw, i) {
           if (skip[i]) return;
+          if (gate && !okA[i]) return;
           var parts = segs(tidy(raw));
           if (!parts.length) return;
           var last = parts.length - 1, k = i + 1, n = 0;
@@ -727,7 +735,7 @@
           });
         });
       }
-      (d.law || []).forEach(function (a) { if (offTopic(a.ref || "")) return; a.groups.forEach(function (g) { feed(g.lines, shortSrc(a.ref)); }); });
+      (d.law || []).forEach(function (a) { if (offTopic(a.ref || "")) return; var gt = !ANCHX.test(a.ref || ""); a.groups.forEach(function (g) { feed(g.lines, shortSrc(a.ref), gt); }); });
       (d.byl || []).forEach(function (b) {
         (b.groups || []).forEach(function (g) {
           if (g.ctx && offTopic(g.ctx)) return;      // 이 항목이 속한 윗 제목이 풍력 등이면 제외
