@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>토지이용계획 조회 시험</title>
+<style>
+body{font-family:system-ui,"Malgun Gothic",sans-serif;margin:0;padding:16px;background:#f6f7f9;color:#1a1d21}
+.box{max-width:900px;margin:0 auto;background:#fff;border:1px solid #d9dde3;border-radius:10px;padding:16px}
+h1{font-size:18px;margin:0 0 8px} p{font-size:13px;color:#555;margin:4px 0 12px}
+input{width:100%;box-sizing:border-box;padding:10px;font-size:15px;border:1px solid #bbb;border-radius:6px}
+button{margin-top:8px;padding:10px 18px;font-size:15px;border:0;border-radius:6px;background:#1a73e8;color:#fff;cursor:pointer}
+pre{background:#f0f2f5;padding:10px;border-radius:6px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:420px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px} td,th{border:1px solid #ccd;padding:6px;text-align:left}
+.bad{color:#b00020}
+</style></head><body><div class="box">
+<h1>토지이용계획 조회 시험 (임시 화면)</h1>
+<p>지번 하나를 넣고 [조회]를 누르면, V-World가 그 필지에 대해 돌려주는 토지이용계획(지역·지구) 원본 결과를 그대로 보여 줍니다. 결과 화면을 캡처해서 보내주세요. (인증키는 화면에 나오지 않습니다)</p>
+<input id="q" placeholder="예: 충남 공주시 ○○면 ○○리 123-4" value="">
+<button id="go">조회</button>
+<div id="out"></div>
+</div>
+<script src="vworld-config.js"></script>
+<script>
+(function () {
+  var C = window.VWORLD_CONFIG || {}, KEY = C.key, DOMAIN = C.domain || location.hostname, API = "https://api.vworld.kr/";
+  var out = document.getElementById("out");
+  function say(t, bad) { var d = document.createElement("p"); d.textContent = t; if (bad) d.className = "bad"; out.appendChild(d); }
+  function qs(p) { return Object.keys(p).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(p[k]); }).join("&"); }
+  function jsonp(url) {
+    return new Promise(function (res, rej) {
+      var cb = "__t" + Date.now(), s = document.createElement("script"), t;
+      window[cb] = function (d) { clearTimeout(t); s.remove(); delete window[cb]; res(d); };
+      t = setTimeout(function () { s.remove(); rej(new Error("시간 초과")); }, 20000);
+      s.onerror = function () { clearTimeout(t); s.remove(); rej(new Error("연결 실패")); };
+      s.src = url + "&callback=" + cb; document.head.appendChild(s);
+    });
+  }
+  function call(path, p) {
+    p.key = KEY; p.domain = DOMAIN; p.format = "json";
+    var url = API + path + "?" + qs(p);
+    return fetch(url).then(function (r) { return r.json(); }).catch(function (e) { if (e instanceof TypeError) return jsonp(url); throw e; });
+  }
+  function find(o, name, acc) {                       // 응답 안에서 이름이 name 인 항목을 모두 찾는다
+    acc = acc || [];
+    if (Array.isArray(o)) o.forEach(function (x) { find(x, name, acc); });
+    else if (o && typeof o === "object") { if (name in o) acc.push(o); Object.keys(o).forEach(function (k) { find(o[k], name, acc); }); }
+    return acc;
+  }
+  document.getElementById("go").onclick = function () {
+    out.textContent = "";
+    var q = document.getElementById("q").value.trim();
+    if (!q) return say("주소를 입력해 주세요.", true);
+    if (!KEY) return say("vworld-config.js 의 키를 찾지 못했습니다.", true);
+    say("주소를 찾는 중…");
+    call("req/search", { service: "search", request: "search", version: "2.0", crs: "EPSG:4326", size: 1, page: 1, query: q, type: "ADDRESS", category: "PARCEL", errorformat: "json" })
+      .then(function (d) {
+        var it = d && d.response && d.response.result && d.response.result.items && d.response.result.items[0];
+        if (!it) throw new Error("지번 주소를 찾지 못했습니다.");
+        say("찾은 주소: " + ((it.address && it.address.parcel) || q) + "  /  PNU(고유번호): " + it.id);
+        return call("ned/data/getLandUseAttr", { pnu: it.id, numOfRows: 200, pageNo: 1 });
+      })
+      .then(function (d) {
+        var rows = find(d, "prposAreaDstrcCodeNm");
+        if (rows.length) {
+          var t = document.createElement("table"), h = "<tr><th>용도지역·지구 이름</th><th>저촉 구분</th><th>저촉(코드)</th></tr>";
+          t.innerHTML = "";
+          var tr = document.createElement("tr"); ["용도지역·지구 이름", "저촉 구분", "저촉(코드)"].forEach(function (x) { var th = document.createElement("th"); th.textContent = x; tr.appendChild(th); }); t.appendChild(tr);
+          rows.forEach(function (r) {
+            var tr2 = document.createElement("tr");
+            [r.prposAreaDstrcCodeNm, r.cnflcAtNm || "", r.cnflcAt || ""].forEach(function (x) { var td = document.createElement("td"); td.textContent = x; tr2.appendChild(td); });
+            t.appendChild(tr2);
+          });
+          out.appendChild(t);
+        } else say("용도지역·지구 항목을 찾지 못했습니다. 아래 원본 응답을 확인해 주세요.", true);
+        say("원본 응답(처음 4000자):");
+        var pre = document.createElement("pre"); pre.textContent = JSON.stringify(d, null, 1).slice(0, 4000); out.appendChild(pre);
+      })
+      .catch(function (e) { say("오류: " + e.message, true); });
+  };
+})();
+</script></body></html>
