@@ -581,7 +581,7 @@
       var out = [], re = /[.;](?=\s|$)/g, st = 0, m;
       while ((m = re.exec(s))) { out.push(s.slice(st, m.index + 1)); st = m.index + 1; }
       if (st < s.length) out.push(s.slice(st));
-      return out.map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+      return out.map(function (x) { return x.trim().replace(/^에\s*(?:따른|따라|의한|의하여)\s*/, ""); }).filter(function (x) { return x; });      // 법령 이름을 지우고 남은 앞머리 "에 따른"만 뗀다(내용은 그대로)
     }
     function summarize(d) {
       var rows = [];
@@ -608,7 +608,7 @@
       function feed(lines, src) {
         var raws = lines || [];
         raws.forEach(function (raw, i) {
-          var parts = segs(tidy(raw)).filter(function (p) { return !/^에\s*(?:따른|따라|의한|의하여)/.test(p); });      // 법령 이름을 지우고 남은 "에 따른…" 조각은 버린다
+          var parts = segs(tidy(raw));
           if (!parts.length) return;
           var last = parts.length - 1, k = i + 1, n = 0;      // 문장이 다음 줄로 이어지면(…두되 / …하며) 뒤 줄까지 붙인다
           while (nonTerm(parts[last]) && k < raws.length && n < 2 && (lvOf(raws[k]) > lvOf(raw) || lvOf(raws[k]) === 0)) {
