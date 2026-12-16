@@ -462,7 +462,8 @@ def build_solar(sess, items, byl):
 
 def write_json(path, obj):
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # 글자 변환이 안 되는 조각이 하나 섞여 있어도 전체 저장이 멈추지 않도록 그 글자만 '?'로 바꿔 저장한다
+    tmp.write_bytes(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8", errors="replace"))
     tmp.replace(path)
 
 
