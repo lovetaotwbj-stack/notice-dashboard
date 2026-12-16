@@ -140,6 +140,7 @@
   .p4-res { flex: none; overflow: auto; }
   .p4-tbl td.p4-c { font-size: 13px; vertical-align: top; }
   .p4-tbl td.p4-c[data-label="지목"], .p4-tbl td.p4-c[data-label="면적"], .p4-tbl td.p4-c[data-label="평"], .p4-tbl td.p4-c[data-label="면적 합계"], .p4-tbl td.p4-c[data-label="평 합계"], .p4-tbl td.p4-c[data-label="공시지가"] { white-space: nowrap; }
+  .p4-tbl.p4-noheri .p4-heri { display: none !important; }      /* 국가유산보호구역에 걸린 지번이 없으면 열을 숨긴다 */
   .p4-tbl th.p4-area-h { text-align: center; border-bottom: 1px solid var(--line); }
   .p4-tbl th.p4-area-s { font-size: 12px; font-weight: 500; }
   .p4-tbl tr.click { cursor: pointer; }
@@ -254,7 +255,7 @@
       </div>
       <div class="scroll p4-res" id="p4-res" hidden>
         <table class="tbl p4-tbl">
-          <thead><tr><th scope="col" rowspan="2">지번</th><th scope="col" rowspan="2">지목</th><th scope="colgroup" colspan="2" class="p4-area-h">면적</th><th scope="col" rowspan="2">소유구분</th><th scope="col" rowspan="2">공시지가</th><th scope="col" rowspan="2">예상농지보전부담금</th><th scope="col" rowspan="2">용도지역·지구</th><th scope="col" rowspan="2">다른 법령 등에 따른 지역·지구 등</th><th scope="col" rowspan="2">생태자연도</th></tr><tr><th scope="col" class="p4-area-s">제곱미터</th><th scope="col" class="p4-area-s">평</th></tr></thead>
+          <thead><tr><th scope="col" rowspan="2">지번</th><th scope="col" rowspan="2">지목</th><th scope="colgroup" colspan="2" class="p4-area-h">면적</th><th scope="col" rowspan="2">소유구분</th><th scope="col" rowspan="2">공시지가</th><th scope="col" rowspan="2">예상농지보전부담금</th><th scope="col" rowspan="2">용도지역·지구</th><th scope="col" rowspan="2">다른 법령 등에 따른 지역·지구 등</th><th scope="col" rowspan="2">생태자연도</th><th scope="col" rowspan="2" class="p4-heri">국가유산보호구역</th></tr><tr><th scope="col" class="p4-area-s">제곱미터</th><th scope="col" class="p4-area-s">평</th></tr></thead>
           <tbody id="p4-tb"></tbody>
         </table>
         <div class="sm p4-note">면적, 지목, 소유구분은 토지대장 자료입니다. 예상농지보전부담금은 지목이 전·답·과수원인 필지에 한해 공시지가 × 면적 × 비율(농업진흥지역 안 30%, 밖 20%, ㎡당 5만원 상한)로 계산한 참고값이며 감면·면제와 부과기준일은 반영하지 않습니다. 생태자연도는 국립생태원 생태자연도 도형을 필지와 겹쳐 본 참고값이며, 필지에 여러 등급이 걸치면 비율로 나타냅니다. 참고용이며 중요한 판단은 원자료로 확인해 주세요. 출처: 국립생태원 생태자연도 서비스(공공데이터포털)</div>
@@ -1442,6 +1443,16 @@
     }
     function r1(n) { return Math.round(n * 10) / 10; }
     var PY = 0.3025;      // 1제곱미터 = 0.3025평
+    var HERI = "국가유산보호도";
+    function heriHit(r) { return !r.err && (r.hits || []).some(function (h) { return h.ly && h.ly.name === HERI; }); }
+    function heriFail(r) { return !r.err && (r.fail || []).indexOf(HERI) >= 0; }
+    function heriCell(r) {
+      var td = el("td", "p4-c p4-heri"); td.setAttribute("data-label", "국가유산보호구역");
+      if (heriHit(r)) td.appendChild(el("span", "lchip heri", "검토 필요"));
+      else if (heriFail(r)) { var w = el("span", "lchip fail", "확인 못함"); w.title = "국가유산보호도 조회에 실패했습니다"; td.appendChild(w); }
+      else td.appendChild(el("span", "dash", "-"));
+      return td;
+    }
     function gradeCell(r, key, label) {
       var td = el("td", "p4-c"); td.setAttribute("data-label", label);
       var e = r.eco;
@@ -1464,6 +1475,8 @@
     }
     function renderTable() {
       $tb.textContent = ""; $res.hidden = !results.length; $csv.hidden = !results.length;
+      var showHeri = results.some(function (r) { return heriHit(r) || heriFail(r); });      // 국가유산보호도에 걸린(또는 조회가 안 된) 지번이 있을 때만 열을 보인다
+      if ($tb.parentNode) $tb.parentNode.classList.toggle("p4-noheri", !showHeri);
       results.forEach(function (r, i) {
         var tr = el("tr");
         var a = el("td", "t"); a.appendChild(el("div", "", r.addr)); if (r.err) a.appendChild(el("div", "sub bad", r.err));
@@ -1494,6 +1507,7 @@
         if (!r.err) { tr.appendChild(cell(r, ["zone", "dist"], "용도지역·지구")); tr.appendChild(cell(r, ["farm", "env", "heri", "risk"], "다른 법령 등에 따른 지역·지구 등")); }
         else { var e = el("td", "", ""); e.colSpan = 2; tr.appendChild(e); }
         tr.appendChild(gradeCell(r, "shares", "생태자연도"));
+        tr.appendChild(heriCell(r));
         $tb.appendChild(tr);
       });
       if (results.length) {      // 합계 행
@@ -1507,7 +1521,7 @@
         sr.appendChild(el("td", "p4-c", "")); sr.appendChild(el("td", "p4-c", ""));
         var s3 = el("td", "p4-c"); s3.setAttribute("data-label", "예상농지보전부담금 합계"); s3.appendChild(el("b", "", won(tf) + "원")); s3.appendChild(el("div", "sub", "전·답·과수원 " + nf + "필지"));
         sr.appendChild(s3);
-        var s4 = el("td", "p4-c"); s4.colSpan = 3; if (est) s4.appendChild(el("span", "sub bad", "일부 필지는 도형 계산 면적이 포함되어 있습니다")); sr.appendChild(s4);
+        var s4 = el("td", "p4-c"); s4.colSpan = 3 + (showHeri ? 1 : 0); if (est) s4.appendChild(el("span", "sub bad", "일부 필지는 도형 계산 면적이 포함되어 있습니다")); sr.appendChild(s4);
         $tb.appendChild(sr);
       }
     }
@@ -1540,13 +1554,13 @@
 
     /* ---- CSV ---- */
     $csv.addEventListener("click", function () {
-      var head = ["입력", "지번주소", "지목", "면적(㎡)", "면적(평)", "면적 출처", "소유구분", "공유인원", "공시지가(원/㎡)", "예상농지보전부담금(원)", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "생태자연도", "비고"];
+      var head = ["입력", "지번주소", "지목", "면적(㎡)", "면적(평)", "면적 출처", "소유구분", "공유인원", "공시지가(원/㎡)", "예상농지보전부담금(원)", "용도지역·지구", "다른 법령 등에 따른 지역·지구 등", "생태자연도", "국가유산보호구역", "비고"];
       var rows = results.map(function (r) {
         var g = function (gs) { return r.hits.filter(function (h) { return gs.indexOf(h.ly.g) >= 0; }).map(nameOf).join(" / "); };
-        return [r.q, r.addr, (r.reg && r.reg.lndcgrCodeNm) || r.jimok || "", (r.reg && r.reg.lndpclAr) || (r.area != null ? r.area : ""), (areaVal(r) ? r1(areaVal(r).v * PY) : ""), (r.reg && r.reg.lndpclAr) ? "토지(임야)대장" : "도형 계산(참고)", (r.reg && r.reg.posesnSeCodeNm) || "", (r.reg && r.reg.cnrsPsnCo) || "", r.jiga || "", (feeOf(r) ? feeOf(r).v : ""), g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), ecoText(r, "shares"), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
+        return [r.q, r.addr, (r.reg && r.reg.lndcgrCodeNm) || r.jimok || "", (r.reg && r.reg.lndpclAr) || (r.area != null ? r.area : ""), (areaVal(r) ? r1(areaVal(r).v * PY) : ""), (r.reg && r.reg.lndpclAr) ? "토지(임야)대장" : "도형 계산(참고)", (r.reg && r.reg.posesnSeCodeNm) || "", (r.reg && r.reg.cnrsPsnCo) || "", r.jiga || "", (feeOf(r) ? feeOf(r).v : ""), g(["zone", "dist"]), g(["farm", "env", "heri", "risk"]), ecoText(r, "shares"), (heriHit(r) ? "검토 필요" : heriFail(r) ? "확인 못함" : ""), (r.err || "") + (r.fail && r.fail.length ? " 확인못함:" + r.fail.join(",") : "")];
       });
       var ta = 0, tf = 0; results.forEach(function (r) { var a = areaVal(r); if (a) ta += a.v; var f = feeOf(r); if (f) tf += f.v; });
-      rows.push(["합계", results.length + "필지", "", r1(ta), r1(ta * PY), "", "", "", "", tf, "", "", "", ""]);
+      rows.push(["합계", results.length + "필지", "", r1(ta), r1(ta * PY), "", "", "", "", tf, "", "", "", "", ""]);
       var csv = "﻿" + [head].concat(rows).map(function (a) { return a.map(function (v) { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
       var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       a.download = "토지검토_" + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
