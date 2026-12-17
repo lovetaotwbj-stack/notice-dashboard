@@ -425,8 +425,10 @@ def byl_keys(name, no=""):
         a, b = int(m.group(1)), int(m.group(2))
         if 0 < a <= b and b - a <= 80:
             keys.update(str(n) for n in range(a, b + 1))
+    if not keys and name and "별표" in name and not _BYL_REF.search(name):
+        keys.add("*")      # ‘별표’, ‘[별표]제1종전용주거지역… 외’ 처럼 번호 없이 한 파일에 전부 담아 올린 경우 → 어느 번호를 가리켜도 이 파일이다
     k = byl_key(name, no)
-    if k:
+    if k and "*" not in keys:
         keys.add(k)
     return keys
 
@@ -440,6 +442,8 @@ def ref_nums(law):
             for line in g.get("lines", []):
                 if not ANCHOR.search(line):
                     continue
+                if re.search(r"건축할\s*수\s*(?:있는|없는)\s*건축물|건축물의\s*용도", line) and not re.search(r"이격|거리|허가\s*기준|설치\s*기준", line):
+                    continue      # ‘제1종일반주거지역에서 건축할 수 있는 건축물(별표 5)’ 처럼 용도 목록을 가리키는 줄
                 for m in _BYL_REF.finditer(line):
                     before = line[max(0, m.start() - 6):m.start()].rstrip()
                     if re.search(r"(?:영|령|법|규칙|」|\))$", before):      # '영 별표 1의2', '「건축법 시행령」 별표 1' 처럼 다른 법령의 별표
