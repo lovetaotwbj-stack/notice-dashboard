@@ -1,8 +1,8 @@
 {
- "updated": "2026-12-17 14:41",
+ "updated": "2026-12-17 15:20",
  "query": "태양광",
  "lookbackDays": 30,
- "siteTotal": 10385,
+ "siteTotal": 10386,
  "source": "환경영향평가정보지원시스템 소규모환경영향평가 사업조회",
  "sourceUrl": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
  "items": [
@@ -14,8 +14,8 @@
    "receipt": "2026-12-17",
    "done": "",
    "status": "본협의(진행)",
-   "firstSeen": "2026-12-17",
-   "operator": "조준희 외 5인"
+   "operator": "조준희 외 5인",
+   "firstSeen": "2026-12-17"
   },
   {
    "id": "JJ20260250_106701",
@@ -25,8 +25,8 @@
    "receipt": "2026-12-17",
    "done": "",
    "status": "본협의(진행)",
-   "firstSeen": "2026-12-17",
-   "operator": "박래연 외 7인"
+   "operator": "박래연 외 7인",
+   "firstSeen": "2026-12-17"
   },
   {
    "id": "ND20260334_106696",
@@ -49,6 +49,17 @@
    "status": "본협의(진행)",
    "operator": "주식회사 테라 1발전",
    "firstSeen": "2026-12-17"
+  },
+  {
+   "id": "JN20260090_106415",
+   "perCd": "JN20260090",
+   "seq": "106415",
+   "title": "영광군 불갑면 부춘리 503번지 일원 태양광발전시설 조성사업",
+   "receipt": "2026-12-17",
+   "done": "",
+   "status": "본협의(진행)",
+   "firstSeen": "2026-12-17",
+   "operator": "부춘평야7호 태양광발전소 고미선 외 6인"
   },
   {
    "id": "GW20260211_106693",

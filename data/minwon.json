@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-17 14:41",
+ "updated": "2026-12-17 15:20",
  "keyword": "전기사업허가",
  "lookbackDays": 30,
  "provinces": [
@@ -6460,7 +6460,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-17 14:41",
+   "lastOk": "2026-12-17 15:20",
    "error": ""
   },
   {
@@ -8592,7 +8592,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-17 14:41",
+   "lastOk": "2026-12-17 15:20",
    "error": ""
   },
   {
@@ -14540,7 +14540,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-17 14:41",
+   "lastOk": "2026-12-17 15:20",
    "error": ""
   },
   {
@@ -23004,7 +23004,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-17 14:41",
+   "lastOk": "2026-12-17 15:20",
    "error": ""
   },
   {
@@ -24252,7 +24252,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-17 14:41",
+   "lastOk": "2026-12-17 15:20",
    "error": ""
   },
   {
@@ -24261,8 +24261,7 @@
    "type": "citynet",
    "action": "https://sido.jeonnam.go.kr/citynet/jsp/svp/mwMinwonOpen.do",
    "page": "https://www.jeonnam-gwangju.go.kr/contentsView.do?pageId=jngj88",
-   "status": "fail",
-   "error": "HTTPSConnectionPool(host='sido.jeonnam.go.kr', port=443): Max retries exceeded with url: /citynet/jsp/svp/mwMinwonOpen.do (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1011)')))",
+   "status": "ok",
    "items": [
     {
      "id": "202661300000006569",
@@ -30717,7 +30716,8 @@
      }
     }
    ],
-   "lastOk": "2026-12-17 11:46"
+   "lastOk": "2026-12-17 15:20",
+   "error": ""
   },
   {
    "code": "gb",
@@ -30725,7 +30725,8 @@
    "type": "citynet",
    "action": "https://sido.gb.go.kr/citynet/jsp/svp/mwMinwonOpen.do",
    "page": "https://www.gb.go.kr/page/10221/10153.do",
-   "status": "ok",
+   "status": "fail",
+   "error": "접속하지 못했습니다: HTTPSConnectionPool(host='sido.gb.go.kr', port=443): Max retries exceeded with url: /citynet/jsp/svp/mwMinwonOpen.do (Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1011)')))",
    "items": [
     {
      "id": "202664713040000967",
@@ -33476,8 +33477,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-17 14:41",
-   "error": ""
+   "lastOk": "2026-12-17 14:41"
   },
   {
    "code": "gn",
@@ -36692,7 +36692,7 @@
      }
     }
    ],
-   "lastOk": "2026-12-17 14:41",
+   "lastOk": "2026-12-17 15:20",
    "error": ""
   }
  ]
