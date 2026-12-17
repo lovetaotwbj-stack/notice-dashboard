@@ -452,7 +452,8 @@ def build_solar(sess, items, byl):
         entries = [e for e in byl.get(alr, []) if e.get("file") and not FORM_RE.search(e.get("name") or "")]
 
         def isref(e):
-            return bool(solar.byl_keys(e.get("name"), e.get("no")) & refs)
+            ks = solar.byl_keys(e.get("name"), e.get("no"))
+            return bool(refs) and ("*" in ks or bool(ks & refs))
         prev = {e.get("id"): e for e in (old or {}).get("byl", [])} if (old and old.get("v") == SV and old.get("histNo") == it["histNo"]) else {}
         def reusable(pe, e):
             return bool(pe and pe.get("ok") and bool(pe.get("ref")) == isref(e) and (pe.get("pv") == PICV or not (pe.get("groups") or pe.get("ref"))))
