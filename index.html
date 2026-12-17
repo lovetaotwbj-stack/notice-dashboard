@@ -111,6 +111,7 @@
   .o-solar .sr .k { font-weight: 700; word-break: keep-all; }
   .o-solar .sr .v .tx { word-break: keep-all; }
   .o-solar .sr .v .it + .it { margin-top: 6px; padding-top: 6px; border-top: 1px dotted var(--line); }
+  .o-solar .sum .it.exc { color: var(--muted); font-size: 12px; }
   .o-solar .sum .bs { display: inline-block; margin-left: 2px; padding: 0 6px; border-radius: 8px; background: #eef3ff; color: #2b4a9a; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
   .o-solar .pics { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
   .o-solar .pics .pt { font-size: 12px; font-weight: 700; margin-bottom: 4px; }
@@ -890,9 +891,14 @@
         var v = el("div", "v"); v.appendChild(it); vbox[r.cat] = v;
         row.appendChild(v); wrap.appendChild(row);
       });
-      if (rows.excs && rows.excs.length) {      // 예외 조항: 맨 아래에 제목(굵게)과 내용
+      var sepEx = [];      // 한 항목에만 걸린 예외는 그 항목 바로 뒤에 잇고, 여러 항목에 걸친 예외만 맨 아래 ‘예외조항’으로 모은다
+      (rows.excs || []).forEach(function (x) {
+        if (x.cats && x.cats.length === 1 && vbox[x.cats[0]]) { var ie = el("div", "it exc"); ie.appendChild(el("span", "tx", "↳ " + x.t)); vbox[x.cats[0]].appendChild(ie); }
+        else sepEx.push(x);
+      });
+      if (sepEx.length) {      // 예외 조항: 맨 아래에 제목(굵게)과 내용
         var er = el("div", "sr"); er.appendChild(el("div", "k", "예외조항"));
-        var ev = el("div", "v"); rows.excs.slice(0, 4).forEach(function (x) { var it2 = el("div", "it"); if (x.cats && x.cats.length) it2.appendChild(el("b", "", "[" + x.cats.join(" · ") + "] ")); it2.appendChild(el("span", "tx", x.t)); ev.appendChild(it2); });
+        var ev = el("div", "v"); sepEx.slice(0, 4).forEach(function (x) { var it2 = el("div", "it"); if (x.cats && x.cats.length) it2.appendChild(el("b", "", "[" + x.cats.join(" · ") + "] ")); it2.appendChild(el("span", "tx", x.t)); ev.appendChild(it2); });
         er.appendChild(ev); wrap.appendChild(er);
       }
       if (srcs.length) wrap.appendChild(el("div", "srcline", "출처: " + srcs.join(" · ")));      // 출처는 맨 아래에 한 번만
