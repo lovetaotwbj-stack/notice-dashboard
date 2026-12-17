@@ -159,15 +159,16 @@ def main():
         db = {}
     rec = db.setdefault("rec", {})
     days = rec.setdefault("days", {})
-    if rec.get("emptyV") != 2:      # 예전 방식으로 '휴장'이라고 적어 둔 날짜를 한 번 다시 확인한다
+    heal = rec.get("emptyV") != 3
+    if heal:      # '휴장'으로 적어 둔 날짜 기록을 지우고, 전체 기간을 한 번 다시 확인한다
         rec["empty"] = []
-        rec["emptyV"] = 2
+        rec["emptyV"] = 3
     empty = set(rec.get("empty", []))
     notes = []
     today = datetime.now(KST).date()
     known = set(days) | empty
     start = today - timedelta(days=FIRST_DAYS)
-    if known:
+    if known and not heal:
         start = max(start, datetime.strptime(max(known), "%Y%m%d").date() - timedelta(days=2))      # 마지막 확인일 2일 전부터 다시 본다(늦게 올라온 값 반영)
     todo = []
     d = start
