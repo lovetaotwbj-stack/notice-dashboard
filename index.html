@@ -954,6 +954,7 @@
         var rows = summarize({ law: law, byl: byl });
         if (rows.length) renderSummary(box, rows);
         else box.appendChild(el("div", "sm", "거리·경사 기준을 자동으로 정리하지 못했습니다. 아래 ‘전체 발췌’에서 원문을 확인해 주세요."));
+        if (d.refMiss) box.appendChild(el("div", "sm", "※ 조례 본문이 " + ((d.refNums && d.refNums.length) ? "‘별표 " + d.refNums.slice(0, 3).join("·") + "’" : "별표") + "을(를) 기준으로 가리키지만, 법제처에서 그 별표 파일을 찾지 못해 이 부분은 요약에 포함되지 않았습니다. 법제처 원문에서 확인해 주세요."));
         renderPics(box, d.byl || []);
         var full = el("div", "sfull"); full.hidden = true;
         if (law.length) {
