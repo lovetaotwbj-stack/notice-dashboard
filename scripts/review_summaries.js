@@ -11,7 +11,7 @@ const name = {}; items.forEach(i => { name[String(i.alrNo)] = (i.org || "") + " 
 const NONSOL = /풍력|풍차|풍황|풍속|블레이드|터빈|정온\s*시설|수력|조력|지열|연료전지|바이오|화력|원자력|열병합/;
 function flags(r) {
   const f = [], t = r.text || "";
-  if (NONSOL.test(t) && !/태양\s*광/.test(t)) f.push("풍력등혼입?");
+  if (NONSOL.test(t) && !/태양\s*(?:광|에너지)/.test(t)) f.push("풍력등혼입?");
   if (/[「」『』]/.test(t)) f.push("법령인용남음");
   if (/(^|\s)제\s*\d+\s*조[^가-힣]{0,6}(에\s*따른|에\s*따라)/.test(t)) f.push("조항인용조각");
   if (/[)）]\s*\d{1,2}\.\s*$|[가-힣]\d{1,2}\.\s*$/.test(t)) f.push("끝에번호붙음");
