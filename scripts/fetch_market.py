@@ -14,7 +14,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote
 
+import functools
 import requests
+
+print = functools.partial(print, flush=True)      # 로그가 순서대로 보이게 한다
 
 KST = timezone(timedelta(hours=9))
 URL = "https://apis.data.go.kr/B552115/RecMarketInfo2/getRecMarketInfo2"
@@ -57,9 +60,21 @@ def find_items(node):
     return []
 
 
+def get(url, params):
+    """공공데이터포털이 가끔 연결을 끊거나 늦게 답하므로, 실패하면 잠깐 쉬었다가 최대 4번까지 다시 시도한다."""
+    last = None
+    for i in range(4):
+        try:
+            return requests.get(url, params=params, timeout=40)
+        except requests.RequestException as ex:
+            last = ex
+            time.sleep(3 * (i + 1))
+    raise last
+
+
 def call(day):
     """한 거래일 조회. 결과: (code, msg, rows)"""
-    r = requests.get(URL, params={"serviceKey": KEY, "pageNo": 1, "numOfRows": 30, "dataType": "json", "bzDd": day}, timeout=40)
+    r = get(URL, {"serviceKey": KEY, "pageNo": 1, "numOfRows": 30, "dataType": "json", "bzDd": day})
     text = r.text.strip()
     code, msg, rows = "", "", []
     try:
@@ -84,7 +99,7 @@ def call(day):
 
 def smp_call(day):
     """하루치 시간별 SMP. 결과: {"육지": [24개], "제주": [24개]} (값이 없는 시간은 None). 응답이 비어 있으면 {}"""
-    r = requests.get(SMP_URL, params={"serviceKey": KEY, "pageNo": 1, "numOfRows": 100, "dataType": "json", "date": day}, timeout=40)
+    r = get(SMP_URL, {"serviceKey": KEY, "pageNo": 1, "numOfRows": 100, "dataType": "json", "date": day})
     j = r.json()
     resp = j.get("response", j)
     head = resp.get("header") or {}
