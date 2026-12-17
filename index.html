@@ -653,6 +653,7 @@
       }
       if (best) return best;
       var g = genericLabel(pre.slice(-40));
+      if (/^호(?:별|수)/.test(g)) return { name: "주택·주거밀집지역", ci: 0, pos: snapW(cl, Math.max(0, idx - 40)) };      // ‘호별 부지 경계로부터 100m 이내로 연결되는 호수를 합산’ 처럼 호수 셈법은 주택 기준이다
       return g ? { name: g, ci: 50, pos: snapW(cl, Math.max(0, idx - 40)) } : { name: "발전시설 설치기준", ci: 90, pos: snapW(cl, Math.max(0, idx - 30)) };
     }
     /* 문장 전체를 보여 주기 위한 도우미 */
