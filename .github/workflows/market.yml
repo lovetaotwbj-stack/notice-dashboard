@@ -1,11 +1,13 @@
 name: 시세 수집
 
 # 한국전력거래소 REC 현물시장 가격을 받아 data/market.json 에 쌓습니다.
-# REC 장은 약 주 2회 열리므로, 평일 저녁(한국시간 16:40, 18:40)에 확인합니다.
+# REC 장은 약 주 2회 열리므로 평일 저녁(한국시간 16:40, 18:40)에 확인하고,
+# 하루전 SMP 는 밤 11시경 발표되므로 매일 한국시간 23:30 에 한 번 더 받습니다.
 
 on:
   schedule:
     - cron: "40 7,9 * * 1-5"
+    - cron: "30 14 * * *"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +26,7 @@ jobs:
 
       - run: pip install requests
 
-      - name: REC 시세 수집
+      - name: REC·SMP 시세 수집
         run: python scripts/fetch_market.py
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
