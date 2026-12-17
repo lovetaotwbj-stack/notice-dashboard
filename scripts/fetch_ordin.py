@@ -452,7 +452,7 @@ def build_solar(sess, items, byl):
         entries = [e for e in byl.get(alr, []) if e.get("file") and not FORM_RE.search(e.get("name") or "")]
 
         def isref(e):
-            return solar.byl_key(e.get("name"), e.get("no")) in refs
+            return bool(solar.byl_keys(e.get("name"), e.get("no")) & refs)
         prev = {e.get("id"): e for e in (old or {}).get("byl", [])} if (old and old.get("v") == SV and old.get("histNo") == it["histNo"]) else {}
         def reusable(pe, e):
             return bool(pe and pe.get("ok") and bool(pe.get("ref")) == isref(e) and (pe.get("pv") == PICV or not (pe.get("groups") or pe.get("ref"))))
@@ -516,6 +516,7 @@ def build_solar(sess, items, byl):
                         "ref": bool(r.get("ref")), "groups": r["groups"],
                         "pics": r.get("pics") or [], "picSkip": r.get("picSkip") or 0, "pv": r.get("pv")} for r in rows],
                "refMiss": bool(refs) and not any(isref(e) for e in entries),
+               "refNums": sorted(refs, key=lambda x: (len(x), x)),
                "bylTotal": len(byl.get(alr, [])), "skipped": len(byl.get(alr, [])) - len(entries),
                "unread": unread, "tries": tries}
         write_json(_solar_path(alr), out)
