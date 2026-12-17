@@ -440,3 +440,166 @@ def file_groups(data, whole=False):
             return [], 0
         return [_group(lines, range(len(lines)), None, max_chars=9000)], len(lines)
     return clean_groups(pick_groups(lines)), len(lines)
+
+
+# ───────────────────────── 별표 안의 도식(그림) 꺼내기 ─────────────────────────
+PIC_EXT = {"jpg": "jpg", "jpeg": "jpg", "png": "png", "gif": "gif"}       # 웹 화면에 바로 보이는 형식만
+PIC_MAX_BYTES = 700_000
+PIC_MAX_N = 6
+_PIC_HEAD = re.compile(r"^\s*(?:\d{1,2}[.)]|[가-힣][.)]|[①-⑳])\s*\S")
+_PIC_REL = re.compile(r"태양광|발전\s*시설|이격|거리|산정")
+
+
+def _pic_caption(recent):
+    """그림 바로 앞에 나온 문단들에서 그림 제목(예: '14. 태양광 발전시설의 이격거리 산정 세부기준')을 고른다. 관련 없으면 ''."""
+    texts = [t for t in recent if t]
+    for t in reversed(texts):
+        if _PIC_REL.search(t) and (_PIC_HEAD.search(t) or len(t) <= 60):
+            return t[:70]
+    for t in reversed(texts):
+        if _PIC_REL.search(t):
+            return t[:70]
+    return ""
+
+
+def _kind(b):
+    if b[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if b[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    return ""
+
+
+def _hwp_pics(data):
+    import olefile
+    ole = olefile.OleFileIO(io.BytesIO(data))
+    hdr = ole.openstream("FileHeader").read()
+    flags = struct.unpack("<I", hdr[36:40])[0]
+    if flags & 2 or flags & 4:
+        return [], 0
+    compressed = bool(flags & 1)
+
+    def rd(name):
+        raw = ole.openstream(name).read()
+        return zlib.decompress(raw, -15) if compressed else raw
+
+    # DocInfo 의 그림 목록: 번호(1부터) → 저장 이름
+    binmap, order = {}, 0
+    di, i = rd("DocInfo"), 0
+    while i + 4 <= len(di):
+        h = struct.unpack_from("<I", di, i)[0]
+        i += 4
+        tag, size = h & 0x3FF, h >> 20
+        if size == 0xFFF:
+            size = struct.unpack_from("<I", di, i)[0]
+            i += 4
+        rec = di[i:i + size]
+        i += size
+        if tag == 0x12 and len(rec) >= 6:
+            order += 1
+            bid = struct.unpack_from("<H", rec, 2)[0]
+            n = struct.unpack_from("<H", rec, 4)[0]
+            ext = rec[6:6 + n * 2].decode("utf-16-le", "ignore").lower()
+            binmap[bid] = ("BIN%04X.%s" % (bid, ext), ext)
+    secs = sorted((e for e in ole.listdir() if len(e) == 2 and e[0] == "BodyText" and re.match(r"Section\d+$", e[1])),
+                  key=lambda e: int(e[1][7:]))
+    found, skipped, recent = [], 0, []
+    for e in secs:
+        raw, i = rd("/".join(e)), 0
+        while i + 4 <= len(raw):
+            h = struct.unpack_from("<I", raw, i)[0]
+            i += 4
+            tag, size = h & 0x3FF, h >> 20
+            if size == 0xFFF:
+                size = struct.unpack_from("<I", raw, i)[0]
+                i += 4
+            rec = raw[i:i + size]
+            i += size
+            if tag == 67:
+                for part in _hwp_para_text(rec).split("\n"):
+                    part = part.strip()
+                    if part:
+                        recent.append(part)
+                del recent[:-10]
+            elif tag == 85 and len(rec) >= 73:
+                bid = struct.unpack_from("<H", rec, 71)[0]
+                found.append((bid, _pic_caption(recent)))
+    out, seen = [], set()
+    for bid, cap in found:
+        if not cap or bid in seen or bid not in binmap:
+            continue
+        seen.add(bid)
+        nm, ext = binmap[bid]
+        try:
+            b = ole.openstream("BinData/" + nm).read()
+        except Exception:
+            continue
+        k = _kind(b)
+        if not k:
+            try:
+                b = zlib.decompress(b, -15)
+                k = _kind(b)
+            except Exception:
+                k = ""
+        if not k or len(b) > PIC_MAX_BYTES:
+            skipped += 1
+            continue
+        out.append({"ext": k, "bytes": b, "cap": cap})
+    return out, skipped
+
+
+def _hwpx_pics(data):
+    zf = zipfile.ZipFile(io.BytesIO(data))
+    names = sorted((n for n in zf.namelist() if re.match(r"Contents/section\d+\.xml$", n)),
+                   key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+    media = {}
+    for n in zf.namelist():
+        if n.startswith("BinData/"):
+            media[re.sub(r"\.[^.]+$", "", n.split("/", 1)[1])] = n
+    found, recent = [], []
+    for sn in names:
+        root = ET.fromstring(zf.read(sn))
+        for el in root.iter():
+            t = _local(el.tag)
+            if t == "t":
+                txt = re.sub(r"\s+", " ", "".join(el.itertext())).strip()
+                if txt:
+                    recent.append(txt)
+                    del recent[:-10]
+            elif t == "img" and el.get("binaryItemIDRef"):
+                found.append((el.get("binaryItemIDRef"), _pic_caption(recent)))
+    out, skipped, seen = [], 0, set()
+    for ref, cap in found:
+        if not cap or ref in seen or ref not in media:
+            continue
+        seen.add(ref)
+        b = zf.read(media[ref])
+        k = _kind(b)
+        if not k or len(b) > PIC_MAX_BYTES:
+            skipped += 1
+            continue
+        out.append({"ext": k, "bytes": b, "cap": cap})
+    return out, skipped
+
+
+def file_pics(data):
+    """별표 파일 안의 그림 중 태양광·이격거리와 관련된 것을 꺼낸다. 결과: (그림 목록 [{ext, bytes, cap}], 표시할 수 없어 건너뛴 수)"""
+    try:
+        if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+            pics, sk = _hwp_pics(data)
+        elif data[:4] == b"PK\x03\x04":
+            pics, sk = _hwpx_pics(data)
+        else:
+            return [], 0
+    except Exception:
+        return [], 0
+    uniq, seen = [], set()
+    for p in pics:
+        h = hash(p["bytes"])
+        if h in seen:
+            continue
+        seen.add(h)
+        uniq.append(p)
+    return uniq[:PIC_MAX_N], sk
