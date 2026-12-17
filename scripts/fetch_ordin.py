@@ -359,6 +359,8 @@ SOLAR_DIR = OUT_DIR / "solar"
 SV = 2                                   # 분석 방식을 바꾸면 올려서 전체를 다시 분석한다
 FORM_RE = re.compile(r"별지|제\s*\d+\s*호\s*서식|신청서|서약서|동의서|위임장|확인서|심의조서")
 MAX_TRIES = 3
+PICV = 1                                      # 별표 그림(도식)을 꺼내는 기능의 버전(올리면 그림이 있을 수 있는 별표를 한 번 더 읽는다)
+IMG_DIR = SOLAR_DIR.parent / "img"
 
 
 def _solar_path(alr):
@@ -378,6 +380,34 @@ def mark_solar(items):
         sol = _load_solar(it["alrNo"])
         if sol:
             it["solar"] = 1 if (sol.get("law") or any(r.get("groups") for r in sol.get("byl", []))) else 0
+
+
+def save_pics(alr, bid, data):
+    """별표 파일 안의 관련 그림을 data/ordin/img/<조례>/ 에 저장하고, 화면이 쓸 목록 [{f, cap}] 을 돌려준다."""
+    pics, skipped = solar.file_pics(data)
+    out = []
+    if pics:
+        d = IMG_DIR / str(alr)
+        d.mkdir(parents=True, exist_ok=True)
+        for n, p in enumerate(pics, 1):
+            name = f"{re.sub(r'[^0-9A-Za-z]', '', str(bid))}_{n}.{p['ext']}"
+            (d / name).write_bytes(p["bytes"])
+            out.append({"f": f"img/{alr}/{name}", "cap": p["cap"]})
+    return out, skipped
+
+
+def prune_pics(alr, keep_files):
+    """그 조례의 그림 폴더에서, 지금 분석 결과가 쓰지 않는 파일(개정으로 사라진 그림)을 지운다."""
+    d = IMG_DIR / str(alr)
+    if not d.is_dir():
+        return
+    for f in d.iterdir():
+        if f.is_file() and f"img/{alr}/{f.name}" not in keep_files:
+            f.unlink()
+    try:
+        d.rmdir()
+    except OSError:
+        pass
 
 
 def build_solar(sess, items, byl):
@@ -408,6 +438,8 @@ def build_solar(sess, items, byl):
             fresh = False                   # 별표 목록이 달라졌다(개정 직후 법제처 목록이 늦게 채워진 경우 등) → 다시 분석
         if fresh and old.get("refMiss"):
             fresh = False                   # 본문이 가리키는 별표가 법제처 목록에 아직 없었다(개정 직후 등) → 다음 수집 때 다시 확인
+        if fresh and any(b.get("ok") and (b.get("groups") or b.get("ref")) and b.get("pv") != PICV for b in old.get("byl", [])):
+            fresh = False                   # 그림(도식) 꺼내기가 생기기 전에 읽은 별표는 한 번 더 읽는다
         if fresh and old.get("lawv") == solar.LAWV and not (old.get("unread") and old.get("tries", 1) < MAX_TRIES):
             continue
         try:
@@ -422,14 +454,16 @@ def build_solar(sess, items, byl):
         def isref(e):
             return solar.byl_key(e.get("name"), e.get("no")) in refs
         prev = {e.get("id"): e for e in (old or {}).get("byl", [])} if (old and old.get("v") == SV and old.get("histNo") == it["histNo"]) else {}
-        need = [e for e in entries if not ((prev.get(e.get("id")) or {}).get("ok") and bool((prev.get(e.get("id")) or {}).get("ref")) == isref(e))]
+        def reusable(pe, e):
+            return bool(pe and pe.get("ok") and bool(pe.get("ref")) == isref(e) and (pe.get("pv") == PICV or not (pe.get("groups") or pe.get("ref"))))
+        need = [e for e in entries if not reusable(prev.get(e.get("id")), e)]
         if stop or len(need) > budget:
             pending += 1
             continue
         rows, unread = [], []
         for e in entries:
             pe = prev.get(e.get("id"))
-            if pe and pe.get("ok") and bool(pe.get("ref")) == isref(e):
+            if reusable(pe, e):
                 rows.append(pe)
                 continue
             row = {"id": e.get("id"), "name": e.get("name") or "", "file": e.get("file"), "ok": False, "groups": [], "ref": isref(e)}
@@ -444,6 +478,9 @@ def build_solar(sess, items, byl):
                 if isref(e) and not groups and not whole:                                  # 본문이 지정했는데 키워드로 못 찾으면 전체를 가져온다
                     groups, _n = solar.file_groups(data, whole=True)
                 row["groups"], row["ok"] = groups, True
+                if groups or isref(e):
+                    row["pics"], row["picSkip"] = save_pics(alr, e.get("id"), data)      # 이격거리 산정 도식 같은 그림
+                    row["pv"] = PICV
                 streak = 0
             except ApiError as ex:
                 budget -= 1
@@ -476,11 +513,13 @@ def build_solar(sess, items, byl):
         out = {"v": SV, "lawv": solar.LAWV, "alrNo": alr, "histNo": it["histNo"], "readAt": time.strftime("%Y-%m-%d %H:%M"),
                "law": law,
                "byl": [{"id": r["id"], "name": r["name"], "file": r["file"], "ok": r["ok"], "why": r.get("why"),
-                        "ref": bool(r.get("ref")), "groups": r["groups"]} for r in rows],
+                        "ref": bool(r.get("ref")), "groups": r["groups"],
+                        "pics": r.get("pics") or [], "picSkip": r.get("picSkip") or 0, "pv": r.get("pv")} for r in rows],
                "refMiss": bool(refs) and not any(isref(e) for e in entries),
                "bylTotal": len(byl.get(alr, [])), "skipped": len(byl.get(alr, [])) - len(entries),
                "unread": unread, "tries": tries}
         write_json(_solar_path(alr), out)
+        prune_pics(alr, {p["f"] for r in out["byl"] for p in r["pics"]})      # 개정으로 사라진 그림 파일은 지운다
         done += 1
     keep = {it["alrNo"] for it in items}
     removed = 0
@@ -488,6 +527,10 @@ def build_solar(sess, items, byl):
         if p.stem not in keep:
             p.unlink()
             removed += 1
+    if IMG_DIR.exists():
+        for d in IMG_DIR.iterdir():
+            if d.is_dir() and d.name not in keep:
+                prune_pics(d.name, set())
     mark_solar(items)
     print(f"태양광 규정 분석: 새로 분석 {done}건, 대기 {pending}건, 읽지 못한 별표 {failed_files}건, 정리 {removed}건")
 
