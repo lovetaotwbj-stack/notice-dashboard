@@ -10,6 +10,7 @@ let items = []; try { items = JSON.parse(fs.readFileSync(path.join(root, "index.
 const name = {}; items.forEach(i => { name[String(i.alrNo)] = (i.org || "") + " " + (i.name || ""); });
 const NONSOL = /풍력|풍차|풍황|풍속|블레이드|터빈|정온\s*시설|수력|조력|지열|연료전지|바이오|화력|원자력|열병합/;
 function flags(r) {
+  if (r.def) return [];      // 용어 풀이 줄은 거리 기준이 아니므로 점검 대상에서 뺀다
   const f = [], t = r.text || "";
   if (NONSOL.test(t) && !/태양\s*(?:광|에너지)/.test(t)) f.push("풍력등혼입?");
   if (/[「」『』]/.test(t)) f.push("법령인용남음");
