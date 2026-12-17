@@ -414,6 +414,23 @@ def byl_key(name, no=""):
     return str(int(n)) if n else ""
 
 
+_BYL_RANGE = re.compile(r"별표\s*(\d+)\s*(?:의\s*\d+)?\s*(?:~|∼|～|-|부터)\s*(?:별표\s*)?(\d+)")
+
+
+def byl_keys(name, no=""):
+    """별표 하나가 담고 있는 번호들. 대부분 한 개지만 '별표 1~별표 26' 처럼 여러 별표를 한 파일로 묶은 경우는 1부터 26까지 모두 돌려준다."""
+    keys = set()
+    m = _BYL_RANGE.search(name or "")
+    if m:
+        a, b = int(m.group(1)), int(m.group(2))
+        if 0 < a <= b and b - a <= 80:
+            keys.update(str(n) for n in range(a, b + 1))
+    k = byl_key(name, no)
+    if k:
+        keys.add(k)
+    return keys
+
+
 def ref_nums(law):
     """조례 본문의 태양광·발전시설 규정이 '별표 N'을 가리키면 그 번호를 모은다. (영·법 등 다른 법령의 별표는 제외)
     예) '… 태양광발전 및 풍력발전 시설 설치 허가기준은 별표 32와 같다.' → {'32'}"""
