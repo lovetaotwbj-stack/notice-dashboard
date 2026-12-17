@@ -655,6 +655,7 @@
       if (best) return best;
       var g = genericLabel(pre.slice(-40));
       if (/^호(?:별|수)/.test(g)) return { name: "주택·주거밀집지역", ci: 0, pos: snapW(cl, Math.max(0, idx - 40)) };      // ‘호별 부지 경계로부터 100m 이내로 연결되는 호수를 합산’ 처럼 호수 셈법은 주택 기준이다
+      if (!g && /\d+\s*호\s*(?:이상|미만|이하|초과)/.test(cl.slice(0, idx))) return { name: "주택·주거밀집지역", ci: 0, pos: 0 };      // ‘5호 이상 10호 미만인 경우 : 200미터’ — 호 수 구분은 주택 기준이다
       return g ? { name: g, ci: 50, pos: snapW(cl, Math.max(0, idx - 40)) } : { name: "발전시설 설치기준", ci: 90, pos: snapW(cl, Math.max(0, idx - 30)) };
     }
     /* 문장 전체를 보여 주기 위한 도우미 */
@@ -679,7 +680,11 @@
     }
     function segs(s) {
       var out = [], re = /[.;](?=\s|$)/g, st = 0, m;
-      while ((m = re.exec(s))) { out.push(s.slice(st, m.index + 1)); st = m.index + 1; }
+      while ((m = re.exec(s))) {
+        var pre0 = s.slice(st, m.index), dp = (pre0.match(/\(/g) || []).length - (pre0.match(/\)/g) || []).length;
+        if (dp > 0 && s.indexOf(")", m.index) >= 0 && s.indexOf(")", m.index) - m.index < 300) continue;      // 괄호 안의 마침표(‘…한다. 이 경우 …한다)’)에서는 문장을 끊지 않는다
+        out.push(s.slice(st, m.index + 1)); st = m.index + 1;
+      }
       if (st < s.length) out.push(s.slice(st));
       var o2 = [];
       out.forEach(function (x) {      // 개정 표시만 따로 떨어진 것은 앞 문장 뒤에 붙인다
