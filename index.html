@@ -596,9 +596,9 @@
     function bldgCat(l) { return /별표\s*\d+\s*(?:의\s*\d+\s*)?제\s*\d+\s*호(?:의\s*\d+)?\s*(?:의|,)?[^.;]{0,24}발전\s*시설|제\s*\d+\s*호의\s*발전\s*시설/.test(l) && !/태양/.test(l); }
     var NONSOL = /풍력|풍차|풍황|풍속|블레이드|터빈|정온\s*시설|수력|조력|지열|연료전지|바이오|화력|원자력|열병합/;      // 풍력에만 쓰는 말(정온시설·블레이드 등)이 있어도 풍력 기준으로 본다
     var KNOWN = [
-      ["주택·주거밀집지역", /주거\s*밀집\s*지역|주택|가구\s*수|민가|인가/g],
+      ["주택·주거밀집지역", /주거\s*밀집\s*지역|주택|가구\s*수|민가|인가|주거지(?!역)/g],
       ["도로", /도로|주진입로/g],
-      ["자연취락지구", /자연\s*취락\s*지구/g],
+      ["자연취락지구", /(?:자연\s*)?취락\s*지(?:구)?(?![가-힣]*역)/g],
       ["관광지", /관광/g],
       ["하천·호소·해안", /하천|저수지|호소|해안/g],
       ["문화재·보호구역", /문화재|국가유산|보호\s*구역|보호\s*지역|유적|문화유산|세계유산|자연유산/g]
@@ -636,10 +636,11 @@
     function labelFor(cl, idx) {
       var pre = cl.slice(Math.max(0, idx - 100), idx).replace(/\([^)]*\)/g, "").slice(-60), base = idx - pre.length, best = null;
       if (isAdj(pre)) {
-        var post = cl.slice(idx, idx + 110), pm = /(?:미터|m|㎞|km)\s*(?:안|이\s*내|이상|이하|밖|까지의?\s*범위|내)[에의]?\s*([^.;]{0,70})/.exec(post), pt = pm ? pm[1] : "";
+        var post = cl.slice(idx, idx + 150).replace(/\([^)]*\)/g, ""), pm = /(?:미터|m|㎞|km)\s*(?:의\s*)?(?:범위\s*)?(?:안|이\s*내|이상|이하|밖|까지의?\s*범위|내)[에의]?\s*([^.;]{0,80})/.exec(post) || /(?:미터|m)에\s+([^.;]{0,80})/.exec(post), pt = pm ? pm[1] : "";
         if (pt && /입지|설치|위치|거주|소재|존재|있|없|형성|포함|산재/.test(pt)) {      // ‘부지 경계로부터 200미터 안에 주택이 입지하지 아니할 것’ — 거리 뒤에 오는 대상으로 이름을 정한다
           var pb = null; KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var q = c[1].exec(pt); if (q && (!pb || q.index < pb.at)) pb = { name: c[0], ci: ci, pos: snapW(cl, Math.max(0, idx - 40)), at: q.index }; });
           if (pb) return pb;
+          if (/주거\s*지역/.test(pt)) return { name: "주택·주거밀집지역", ci: 0, pos: snapW(cl, Math.max(0, idx - 40)) };      // ‘주거지역이 입지하지 않아야 한다’
         }
         var ss = Math.max(cl.lastIndexOf(". ", idx), cl.lastIndexOf("; ", idx), cl.lastIndexOf(":", idx)) + 1, bf = cl.slice(Math.max(ss, idx - 110), idx);      // 같은 문장 앞쪽: ‘주요관광지, … 에 해당하는 경우 발전설비 부지 경계선으로부터’
         if (/해당\s*(?:하는|될)?\s*(?:경우|때|지역|구역)/.test(bf)) {
@@ -835,6 +836,7 @@
                 if (its.length) {
                   var lb0 = null;
                   KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var mm = c[1].exec(cl); if (mm && (!lb0 || mm.index < lb0.pos)) lb0 = { name: c[0], ci: ci, pos: mm.index }; });
+                  if (!lb0) { var itx = its.join(" "); KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var m3 = c[1].exec(itx); if (m3 && (!lb0 || m3.index < lb0.pos)) lb0 = { name: c[0], ci: ci, pos: 0 }; }); }      // 소개 문장에 대상이 없으면 이어지는 항목의 대상으로 이름을 정한다
                   DIST.lastIndex = 0; var mv = DIST.exec(its[0]);
                   add(lb0 ? { name: lb0.name, ci: lb0.ci, pos: 0 } : { name: "발전시설 설치기준", ci: 90, pos: 0 }, 0, cl + " " + its.join(" / "), mv ? mv[1] + unitOf(mv[2]) : "", src);
                   return;
@@ -894,7 +896,7 @@
       for (var oi = rows.length - 1; oi >= 0; oi--) {
         var ot = rows[oi].text || "";
         if (OTHERFAC.test(ot) && !/태양/.test(ot)) { rows.splice(oi, 1); continue; }      // 같은 표에 들어 있는 다른 시설(폐차장·도축장·자원순환시설 등)의 기준은 태양광 요약에서 뺀다
-        ot = ot.replace(/(미터|킬로미터|m|㎞|km)다\.\s*$/, "$1."); rows[oi].text = ot.replace(/^([\s\S]*?)(?:(?<=[)>\]])|\s+)(?:[가나다라마바사아자차카타파하]|\d{1,2})\.\s*$/, function (m, h) { return /\d\.\s*$/.test(h) ? m : h; });      // 줄 끝에 남은 목록 번호(‘가.’ ‘2.’) 제거
+        ot = ot.replace(/^<\s*삭\s*제\s*>\s*(?:\([^)]*\)\s*)?(?:\d+\.\s*)?(?:에\s*따른\s*)?/, "").replace(/^[※○〇●▷▶\s]+/, "").replace(/(미터|킬로미터|m|㎞|km)다\.\s*$/, "$1."); rows[oi].text = ot.replace(/^([\s\S]*?)(?:(?<=[)>\]])|\s+)(?:[가나다라마바사아자차카타파하]|\d{1,2})\.\s*$/, function (m, h) { return /\d\.\s*$/.test(h) ? m : h; });      // 줄 끝에 남은 목록 번호(‘가.’ ‘2.’) 제거
       }
       for (var di = rows.length - 1; di >= 0; di--) if (/<\s*삭제[^>]*>\s*\.?\s*$/.test(rows[di].text || "")) rows.splice(di, 1);      // ‘<삭제 2026.11.12.>’ 로 끝나는 줄은 이미 폐지된 조항이므로 보여 주지 않는다
       rows.forEach(function (r) {      // 거리를 무엇에서 재는지(기준점) 꼬리표 — 문장에 분명히 나온 것만 붙인다
@@ -919,7 +921,7 @@
           var e = excs[exIx[x]]; if (e.cats.indexOf(r.cat) < 0) e.cats.push(r.cat);
         });
       });
-      rows.sort(function (x, y) { return x.ci - y.ci || (x.cat < y.cat ? -1 : x.cat > y.cat ? 1 : 0) || ((y.adj ? 1 : 0) - (x.adj ? 1 : 0)); });
+      rows.sort(function (x, y) { return x.ci - y.ci || (x.cat < y.cat ? -1 : x.cat > y.cat ? 1 : 0) || ((x.def ? 1 : 0) - (y.def ? 1 : 0)) || ((y.adj ? 1 : 0) - (x.adj ? 1 : 0)); });      // 용어 풀이 줄은 같은 항목의 맨 아래로
       rows.excs = excs;
       rows.excs = excs;
       return rows;
@@ -983,7 +985,7 @@
     }
     function renderSolar(box, d) {
       box.textContent = "";
-      var head = el("div", "st", "☀ 태양광 설치기준"); head.appendChild(el("small", "", "거리·경사 기준 자동 정리 · 전체 원문은 아래 버튼"));
+      var head = el("div", "st", "☀ 태양광 설치기준"); head.appendChild(el("small", "", "거리·경사 기준 자동 정리 · 전체 원문은 아래 버튼 · 요약규칙 12/17-e"));
       box.appendChild(head);
       var law = d.law || [], byl = (d.byl || []).filter(function (b) { return b.groups && b.groups.length; });
       if (!law.length && !byl.length) {
