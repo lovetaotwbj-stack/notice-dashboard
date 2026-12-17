@@ -744,7 +744,7 @@
         add(best ? { name: best.name, ci: best.ci, pos: 0 } : { name: nm.length >= 2 && nm.length <= 14 ? nm : "표 기준", ci: 50, pos: 0 }, 0, line, m[1] + unitOf(m[2]), src);
       }
       /* 태양광이 아닌 발전시설(풍력·수력·지열·연료전지 등)의 기준은 제외한다. (‘발전시설’이라는 말만 같아서 딸려 오는 것을 막는다) */
-      function offTopic(t) { return NONSOL.test(t) && !/태양\s*광|태양\s*열/.test(t); }
+      function offTopic(t) { return NONSOL.test(t) && !/태양\s*광|태양\s*열|태양\s*에너지/.test(t); }
       var ANCHX = /태양|발전\s*(?:시설|설비)|신?재생\s*에너지/;
       /* '다만 …' / '제1항에도 불구하고 …' 같은 예외 문장 — 거리 기준 바로 뒤에 이어 붙여 보여 준다 */
       var EXC = /^\s*(?:[①-⑳㉑-㉟]\s*)?(?:[가-힣]{1,8}(?:은|는)\s+)?(?:다만|제\s*\d+\s*항(?:\s*(?:및|또는|,)\s*제\s*\d+\s*항)*\s*(?:의\s*규정)?\s*에도\s*불구)/;
