@@ -1,8 +1,8 @@
 {
- "updated": "2026-12-17 16:36",
+ "updated": "2026-12-17 18:47",
  "query": "태양광",
  "lookbackDays": 30,
- "siteTotal": 10386,
+ "siteTotal": 10387,
  "source": "환경영향평가정보지원시스템 소규모환경영향평가 사업조회",
  "sourceUrl": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
  "items": [
@@ -60,6 +60,17 @@
    "status": "본협의(진행)",
    "operator": "부춘평야7호 태양광발전소 고미선 외 6인",
    "firstSeen": "2026-12-17"
+  },
+  {
+   "id": "DG20260443_106711",
+   "perCd": "DG20260443",
+   "seq": "106711",
+   "title": "김천시 남면 봉천리 32-7번지 일원 태양광발전소 조성사업",
+   "receipt": "2026-12-16",
+   "done": "",
+   "status": "본협의(진행)",
+   "firstSeen": "2026-12-17",
+   "operator": "(유)포니태양광, (유)이랑"
   },
   {
    "id": "GW20260211_106693",
