@@ -56,7 +56,7 @@ fs.readdirSync(path.join(root, "solar")).filter(f => f.endsWith(".json")).sort()
   const sg0 = sigs.length;
   if (!exs.length && rows.length && (srcText.match(/제\s*\d+\s*항(?:\s*(?:및|,)\s*제\s*\d+\s*항)?(?:제\s*\d+\s*호)?에도\s*불구[^]{0,300}/g) || []).some(m => /\d\s*(?:미터|m)/.test(m.split(/[다것]\./)[0]))) { fl.push("예외누락?"); count("예외누락?"); sigs.push(id + "|예외|예외누락?"); lines.push("   [점검:예외누락?] 원문에 ‘제N항에도 불구하고’가 있는데 요약에는 예외가 없습니다"); }
   const pics = (d.byl || []).reduce((n, x) => n + ((x.pics || []).length), 0); if (pics) { picTotal++; lines.push("   (도식 그림 " + pics + "장 포함)"); }
-  const st = "분석 v" + d.v + (d.unread && d.unread.length ? ", 못읽은 별표 " + d.unread.length : "") + ", 별표 " + (d.bylTotal || 0) + "건" + (d.refMiss ? ", 본문지정별표 대기" : "");
+  const st = "분석 v" + d.v + (d.unread && d.unread.length ? ", 못읽은 별표 " + d.unread.length : "") + ", 별표 " + (d.bylTotal || 0) + "건" + (d.refMiss ? ", 본문지정별표 대기" + (d.refNums && d.refNums.length ? "(본문이 가리키는 별표: " + d.refNums.join("·") + ")" : "") : "");
   if (!rows.length) { empty++; if (hasSrc) fl.push("원문은 있으나 요약 0줄"); }
   if (fl.length) flagged++;
   out.push((fl.length ? "★ " : "") + nm + " (" + st + ")" + (rows.length ? "" : "  — 요약 없음" + (hasSrc ? " (원문 묶음은 있음)" : "")));
