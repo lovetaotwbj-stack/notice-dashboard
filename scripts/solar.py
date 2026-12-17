@@ -444,6 +444,11 @@ def ref_nums(law):
                     before = line[max(0, m.start() - 6):m.start()].rstrip()
                     if re.search(r"(?:영|령|법|규칙|」|\))$", before):      # '영 별표 1의2', '「건축법 시행령」 별표 1' 처럼 다른 법령의 별표
                         continue
+                    after = line[m.end():m.end() + 12]
+                    if re.match(r"\s*\]?\s*제\s*\d+\s*호", after):      # '별표 1의2 제1호가목(3)' 처럼 호·목으로 이어지면 시행령의 개발행위허가기준표다(조례 별표는 이렇게 부르지 않는다)
+                        continue
+                    if m.group(1) == "1" and m.group(2) == "2" and re.search(r"(?:^|[\s「(\[①-⑳])영(?:\s|$|제|별)|시행령|국토계획법|법\s*제\s*\d+\s*조", line[:m.start()]):      # 앞에 영·시행령·법 조문이 나온 ‘별표 1의2’
+                        continue
                     out.add(m.group(1) + ("의" + m.group(2) if m.group(2) else ""))
     return out
 
