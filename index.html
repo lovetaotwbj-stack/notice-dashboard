@@ -557,14 +557,16 @@
       var t = m[1].replace(/(?:직선|이상|이하|이내|인|및|또는)$/, "").trim().replace(/의$/, "");
       var w = t.split(/\s+/);
       if (w.length === 2 && /[은는이가을를]$/.test(w[0])) t = w[1];
-      t = t.replace(/의$/, "");
+      t = t.replace(/\s*(?:부지|토지|대지)?\s*경계(?:선)?(?:으로|로)?$/, "").replace(/의$/, "").replace(/\s*부지$/, "");
       return t.length >= 2 && t.length <= 14 ? t : "";
     }
     /* ‘인접 토지(대지·부지) 경계로부터 ○m 이상 이격하여 완충공간…’ 은 무엇으로부터의 거리가 아니라 공사·설치 방법이므로 발전시설 설치기준으로 본다 */
     function isAdj(pre) {
       var t = pre.slice(-44);
       var m = /([가-힣A-Za-z0-9·]+(?:\s[가-힣A-Za-z0-9·]+)?)\s*경계(?:선)?\s*(?:으로|로)?\s*부터[^.;]{0,14}$/.exec(t);
-      if (m && /인접|토지|대지|부지/.test(m[1]) && !KNOWN.some(function (c) { c[1].lastIndex = 0; return c[1].test(m[1]); })) {
+      var head = m ? m[1].replace(/\s*(?:부지|토지|대지)$/, "").replace(/의$/, "").trim() : "";
+      var self = /^$|태양광|발전|사업|개발|설치|해당|대상|신청|공작물|허가|인접|공사|본|이|그|동$/.test(head);      // ‘발전시설 부지 경계’ 처럼 자기 자신을 가리키는 말이면 인접 토지 문구
+      if (m && /인접|토지|대지|부지/.test(m[1]) && self && !KNOWN.some(function (c) { c[1].lastIndex = 0; return c[1].test(m[1]); })) {
         var tail = m[0].replace(/^[\s\S]*?부터/, "");      // ‘…부지 경계로부터 주택 외벽 간 직선거리 200미터’ 처럼 경계 뒤에 주택 등이 나오면 그 대상으로부터의 거리다
         if (KNOWN.some(function (c) { c[1].lastIndex = 0; return c[1].test(tail); })) return false;
         return true;
@@ -573,7 +575,13 @@
     }
     function labelFor(cl, idx) {
       var pre = cl.slice(Math.max(0, idx - 100), idx).replace(/\([^)]*\)/g, "").slice(-60), base = idx - pre.length, best = null;
-      if (isAdj(pre)) { var ai = cl.lastIndexOf("인접", idx); return { name: "발전시설 설치기준", ci: 90, pos: ai >= 0 && idx - ai < 50 ? ai : Math.max(0, idx - 40), adj: true }; }
+      if (isAdj(pre)) {
+        var post = cl.slice(idx, idx + 60), pm = /(?:미터|m|㎞|km)\s*(?:안|이내|이상|이하|밖|까지의?\s*범위|내)[에의]?\s*([^.;]{0,24})/.exec(post), pt = pm ? pm[1] : "";
+        if (pt && /입지|설치|위치|거주|소재|존재|있|없|형성|포함|산재/.test(pt)) {      // ‘부지 경계로부터 200미터 안에 주택이 입지하지 아니할 것’ — 거리 뒤에 오는 대상으로 이름을 정한다
+          var pb = null; KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var q = c[1].exec(pt); if (q && (!pb || q.index < pb.at)) pb = { name: c[0], ci: ci, pos: Math.max(0, idx - 40), at: q.index }; });
+          if (pb) return pb;
+        }
+        var ai = cl.lastIndexOf("인접", idx); return { name: "발전시설 설치기준", ci: 90, pos: ai >= 0 && idx - ai < 50 ? ai : Math.max(0, idx - 40), adj: true }; }
       KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var m; while ((m = c[1].exec(pre))) { if (!best || m.index >= best.pos - base) best = { name: c[0], ci: ci, pos: base + m.index }; } });
       if (!best) {      // "국가지정문화유산: …500미터 이내에…" 처럼 앞머리(제목:)가 무엇인지 말해 주는 경우
         var cc = cl.indexOf(":");
@@ -619,12 +627,32 @@
     function summarize(d) {
       var rows = [];
       function show(cl, pos, end, tight) {
-        if (end && end > pos + 8) cl = cl.slice(0, end).replace(/[\s,，]+$/, "");      // 한 조항에 기준이 둘 이상이면 이 기준의 부분까지만
+        function depthOf(x) { var d = 0; for (var i = 0; i < x.length; i++) { if (x[i] === "(") d++; else if (x[i] === ")" && d > 0) d--; } return d; }
+        if (end && end > pos + 8) {
+          var orig = cl, e2 = end;
+          if (depthOf(orig.slice(0, e2)) > 0) { var cp = orig.indexOf(")", e2); if (cp >= 0 && cp - e2 < 120) e2 = cp + 1; }      // 괄호 안에서 끊기지 않게 닫는 괄호까지
+          cl = orig.slice(0, e2).replace(/[\s,，]+$/, "");      // 한 조항에 기준이 둘 이상이면 이 기준의 부분까지만
+        }
         var from = 0;
         if (tight) from = pos;      // 기준이 둘 이상인 조항은 이 기준이 시작되는 곳부터
         else if (pos > 60) { from = pos - 40; var sp = cl.indexOf(" ", from); from = (sp >= 0 && sp < pos) ? sp + 1 : pos; }
+        if (from > 0) {      // 무엇에서 재는 거리인지(부지 경계·경계선·외벽)를 말하는 구절은 절대 앞에서 잘리지 않게 한다
+          var pre0 = cl.slice(0, from), rr = /(?:부지|대지|토지|사업\s*부지)\s*경계(?:선)?|경계선|외벽/g, mm, lastB = -1;
+          while ((mm = rr.exec(pre0))) lastB = mm.index;
+          if (lastB >= 0 && from - lastB <= 120 && !/\d[\d,.]*\s*(?:미터|m|㎞|km|cm)/.test(cl.slice(lastB, from))) { var spb = cl.lastIndexOf(" ", lastB - 1); from = spb >= 0 ? spb + 1 : 0; }
+        }
+        for (var k = 0; k < 3 && from > 0; k++) {      // 괄호 안에서 시작하지 않게(…다)으로부터) 여는 괄호 앞 낱말까지 당긴다
+          var dd = 0, bad = false;
+          for (var i = from; i < cl.length; i++) { if (cl[i] === "(") dd++; else if (cl[i] === ")") { if (dd === 0) { bad = true; break; } dd--; } }
+          if (!bad) break;
+          var dep = 0, op = -1;
+          for (var j = from - 1; j >= 0; j--) { if (cl[j] === ")") dep++; else if (cl[j] === "(") { if (dep === 0) { op = j; break; } dep--; } }
+          if (op < 0) break;
+          var sp3 = cl.lastIndexOf(" ", op - 1); from = sp3 >= 0 ? sp3 + 1 : 0;
+        }
         var t = cl.slice(from), cut = false;
         if (t.length > 320) { var q = t.lastIndexOf(" ", 320); t = t.slice(0, q > 200 ? q : 320); cut = true; }
+        t = t.replace(/([가-힣.)）;])\s?\d{1,2}\.(?=\s*(?:<[^>]*>\s*)*$)/, "$1");      // 끝에 붙은 다음 항목 번호(…것).2.) 떼기
         return (from > 0 ? "…" : "") + t + (cut ? "…" : "");
       }
       function add(label, pos, cl, v, src, end, tight) {
