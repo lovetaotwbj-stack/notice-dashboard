@@ -1427,19 +1427,14 @@
     function tile(t, v, unit, cls) { var d = E("div", "mk-tile"); d.appendChild(E("div", "t", t)); var x = E("div", "v" + (cls ? " " + cls : "")); x.appendChild(document.createTextNode(v)); if (unit) x.appendChild(E("small", "", " " + unit)); d.appendChild(x); return d; }
 
     /* ---- REC: 응답 항목 이름이 달라도 읽히도록 이름 모양으로 값을 고른다 ---- */
-    var MET = [["close", /cls|clos|종가|end/i], ["avg", /avg|mean|평균/i], ["high", /high|hgh|hgst|max|최고/i], ["low", /low|lwst|min|최저/i], ["amt", /amt|amount|금액/i], ["cnt", /cnt|count|건수/i], ["vol", /qty|vol|량/i]];
-    function regOf(t) { return /제주|jeju|jj/i.test(t) ? "제주" : /육지|land|mainland/i.test(t) ? "육지" : ""; }
+    var RECMAP = {      // 전력거래소 REC 현물시장 응답 항목 → 화면 항목 (실제 응답 기준)
+      "육지": { close: "clsPrc", avg: "landAvgPrc", high: "landHgPrc", low: "landLwPrc", up: "landUplmtPrc", dn: "landLwlmtPrc", vol: "landTrdRecValue" },
+      "제주": { avg: "jejuAvgPrc", high: "jejuHgPrc", low: "jejuLwPrc", up: "jejuUplmtPrc", dn: "jejuLwlmtPrc", vol: "jejuTrdRecValue" }
+    };
     function pickRec(rows) {
-      var out = { "육지": {}, "제주": {} };
-      (rows || []).forEach(function (r) {
-        var rr = ""; Object.keys(r).forEach(function (k) { if (!rr) rr = regOf(String(r[k])) || (/area|region|지역|구분|nm$/i.test(k) ? regOf(k + String(r[k])) : ""); });
-        Object.keys(r).forEach(function (k) {
-          if (/bzDd|date|ymd|dd$/i.test(k)) return;
-          var m = null; MET.forEach(function (x) { if (!m && x[1].test(k)) m = x[0]; });
-          var v = num(r[k]); if (!m || v == null) return;
-          var rg = regOf(k) || rr || "육지"; if (out[rg][m] == null) out[rg][m] = v;
-        });
-      });
+      var out = { "육지": {}, "제주": {} }, r = (rows || [])[0];
+      if (!r) return out;
+      Object.keys(RECMAP).forEach(function (a) { Object.keys(RECMAP[a]).forEach(function (m) { var v = num(r[RECMAP[a][m]]); if (v != null) out[a][m] = v; }); });
       return out;
     }
     function recSeries() {
@@ -1487,8 +1482,8 @@
       }
       var last = have[have.length - 1], prev = have[have.length - 2], key = last.p.close != null ? "close" : "avg";
       var diff = prev && prev.p[key] != null ? last.p[key] - prev.p[key] : null, tiles = E("div", "mk-tiles");
-      tiles.appendChild(tile(ymd(last.k) + " 종가", f(last.p.close != null ? last.p.close : last.p.avg), "원"));
-      if (last.p.avg != null) tiles.appendChild(tile("평균가", f(last.p.avg), "원"));
+      tiles.appendChild(tile(ymd(last.k) + (key === "close" ? " 종가" : " 평균가"), f(last.p[key]), "원"));
+      if (key === "close" && last.p.avg != null) tiles.appendChild(tile("평균가", f(last.p.avg), "원"));
       if (last.p.high != null) tiles.appendChild(tile("최고", f(last.p.high), "원"));
       if (last.p.low != null) tiles.appendChild(tile("최저", f(last.p.low), "원"));
       if (diff != null) tiles.appendChild(tile("전 거래일 대비", (diff > 0 ? "▲ " : diff < 0 ? "▼ " : "") + f(Math.abs(diff)), "원", diff > 0 ? "up" : diff < 0 ? "dn" : ""));
@@ -1498,8 +1493,8 @@
       var series = [{ c: "l0", pts: pts }];
       if (key === "close" && have.some(function (x) { return x.p.avg != null; })) series.push({ c: "l2", pts: have.map(function (x) { return x.p.avg; }), dot: false });
       sec.appendChild(chart(series, [{ i: 0, t: mdh(have[0].k) }, { i: n - 1, t: mdh(last.k) }], { d: 0, label: "REC 가격 추이" }));
-      var tb = E("table", "mk-t"), hd = E("tr"); ["거래일", "종가", "평균가", "최고", "최저"].forEach(function (c) { hd.appendChild(E("th", "", c)); }); tb.appendChild(hd);
-      have.slice(-5).reverse().forEach(function (x) { var tr = E("tr"); tr.appendChild(E("td", "", ymd(x.k))); ["close", "avg", "high", "low"].forEach(function (m) { tr.appendChild(E("td", "", f(x.p[m]))); }); tb.appendChild(tr); });
+      var tb = E("table", "mk-t"), hd = E("tr"); ["거래일", "종가", "평균가", "최고", "최저", "거래량(REC)"].forEach(function (c) { hd.appendChild(E("th", "", c)); }); tb.appendChild(hd);
+      have.slice(-5).reverse().forEach(function (x) { var tr = E("tr"); tr.appendChild(E("td", "", ymd(x.k))); ["close", "avg", "high", "low", "vol"].forEach(function (m) { tr.appendChild(E("td", "", f(x.p[m]))); }); tb.appendChild(tr); });
       sec.appendChild(tb);
       return sec;
     }
