@@ -1,14 +1,23 @@
 name: 요약 전체 점검
 
-# 저장된 분석 결과에 화면과 같은 요약 규칙을 적용해, 전국 조례의 요약을 한 파일(review.txt)로 만듭니다. 이상한 줄에는 [점검] 표시가 붙습니다.
-# 사용: Actions → "요약 전체 점검" → Run workflow → 끝나면 실행 결과 맨 아래 Artifacts 의 review 를 내려받으세요.
-# (읽기만 하며, 저장소 파일은 바꾸지 않습니다)
+# 저장된 분석 결과에 화면과 같은 요약 규칙을 적용해, 전국 조례의 요약을 점검합니다. 이상한 줄에는 [점검] 표시가 붙습니다.
+# - 매일 한국시간 09:00, 17:00 에 자동으로 실행됩니다(조례 수집 03:30 / 12:30 / 20:30 직후 결과를 점검).
+# - 법제처 접속 실패 등 '수집 문제'일 때는 실패(✗)로 표시하지 않고 노란 경고만 남기며, 그날 비교는 건너뜁니다(요약 오류와 섞이지 않게).
+# - 지난 점검과 비교해 '새로 생긴 심각한 의심'이 있으면 이 실행을 일부러 실패(빨간 ✗)로 표시합니다 → GitHub 알림(메일)이 옵니다.
+# - 점검 기록은 data/review_stats.json 에만 남습니다(요약 규칙이나 화면 파일은 절대 자동으로 고치지 않습니다).
+# 직접 실행: Actions → "요약 전체 점검" → Run workflow → 맨 아래 Artifacts 의 review 를 내려받으세요.
 
 on:
+  schedule:
+    - cron: "0 0,8 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: review-summaries
+  cancel-in-progress: false
 
 jobs:
   review:
@@ -20,8 +29,40 @@ jobs:
         with:
           node-version: "20"
       - name: 점검
-        run: node scripts/review_summaries.js
+        run: |
+          node scripts/review_summaries.js
+          cat review-summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: review
-          path: review.txt
+          path: |
+            review.txt
+            review-new.txt
+            review-collect-problem.txt
+      - name: 점검 기록 저장
+        run: |
+          git config user.name "notice-bot"
+          git config user.email "notice-bot@users.noreply.github.com"
+          git add data/review_stats.json
+          if git diff --cached --quiet; then
+            echo "변경 없음"
+          else
+            git commit -m "요약 점검 기록 $(TZ=Asia/Seoul date +'%Y-%m-%d %H:%M')"
+            for i in 1 2 3 4 5; do
+              git pull --rebase && git push && break
+              sleep $((i * 3))
+            done
+          fi
+      - name: 수집 문제 안내(실패 표시 안 함)
+        run: |
+          if [ -s review-collect-problem.txt ]; then
+            echo "::warning title=조례 수집 문제(요약 오류 아님)::법제처 접속 등 수집 문제로 이번 비교를 건너뛰었습니다. '조례 수집' 실행 기록을 확인해 주세요."
+            cat review-collect-problem.txt
+          fi
+      - name: 새 의심이 있으면 알림(실패 표시)
+        run: |
+          if [ -s review-new.txt ]; then
+            echo "새로 생긴 심각한 의심이 있습니다. Artifacts 의 review 를 확인해 주세요."
+            cat review-new.txt
+            exit 1
+          fi
