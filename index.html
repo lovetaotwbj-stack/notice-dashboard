@@ -129,6 +129,41 @@
 
   /* 정보창 4: 토지 검토 */
   .panel.wide { grid-column: 1 / -1; max-height: none; }
+  /* 정보창 5 · 머리말 요약 띠 */
+  .mkt { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-left: auto; align-items: center; }
+  .mkt a { display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 3px 12px; font-size: 12.5px; color: var(--text); text-decoration: none; white-space: nowrap; }
+  .mkt a:hover { border-color: var(--accent); }
+  .mkt b { font-size: 13.5px; }
+  .mkt .k { color: var(--muted); font-size: 12px; }
+  .up { color: var(--new); } .dn { color: var(--accent); }
+  /* 정보창 5 */
+  .panel.p5 { min-height: 0; }
+  .mk-tabs { display: flex; gap: 6px; margin-top: 8px; }
+  .mk-body { overflow-y: auto; flex: 1; padding: 6px 16px 12px; }
+  .mk-sec { padding: 10px 0; border-top: 1px solid var(--line); }
+  .mk-sec:first-child { border-top: 0; }
+  .mk-sec h3 { font-size: 14px; margin: 0 0 6px; }
+  .mk-sec h3 small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .mk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin-bottom: 6px; }
+  .mk-tile { background: var(--accent-soft); border-radius: 8px; padding: 6px 10px; }
+  .mk-tile .t { font-size: 11.5px; color: var(--muted); }
+  .mk-tile .v { font-size: 16px; font-weight: 700; }
+  .mk-tile .v small { font-size: 11px; font-weight: 400; color: var(--muted); }
+  .mk-cap { font-size: 11.5px; color: var(--muted); margin: 6px 0 2px; }
+  .mk-svg { width: 100%; height: auto; display: block; }
+  .mk-svg text { fill: var(--muted); font-size: 9px; }
+  .mk-svg .ax { stroke: var(--line); stroke-width: 1; }
+  .mk-svg .ln { fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+  .mk-svg .l0 { stroke: var(--accent); } .mk-svg .l1 { stroke: var(--new); } .mk-svg .l2 { stroke: var(--muted); stroke-dasharray: 3 3; }
+  .mk-svg .d0 { fill: var(--accent); } .mk-svg .d1 { fill: var(--new); }
+  .mk-leg { font-size: 11.5px; color: var(--muted); display: flex; gap: 12px; }
+  .mk-leg i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
+  table.mk-t { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-top: 6px; }
+  table.mk-t th, table.mk-t td { text-align: right; padding: 3px 6px; border-top: 1px solid var(--line); }
+  table.mk-t th:first-child, table.mk-t td:first-child { text-align: left; }
+  table.mk-t th { color: var(--muted); font-weight: 500; border-top: 0; }
+  .mk-warn { font-size: 12.5px; color: var(--muted); padding: 6px 0; }
+
   .panel.p3 { min-height: 0; max-height: 800px; }   /* 약 10행이 보이고 그 아래는 창 안에서 스크롤 */
   .p4-body { padding: 12px 16px 16px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
   .p4-setup { font-size: 13px; background: var(--new-soft); border-radius: 8px; padding: 8px 12px; }
@@ -231,6 +266,7 @@
   <h1>태양광 정보 모니터링 대시보드</h1>
   <span class="sub" id="today"></span>
   <span class="demo" id="demo" hidden>샘플 데이터 미리보기</span>
+  <div class="mkt" id="mkt-strip" hidden></div>
 </header>
 
 <main class="grid">
@@ -343,7 +379,7 @@
   </section>
 
   <!-- 정보창 3: 광역 지자체 민원처리 현황 -->
-  <section class="panel wide p3" aria-labelledby="p3-title">
+  <section class="panel p3" aria-labelledby="p3-title">
     <div class="panel-head">
       <h2 id="p3-title">민원처리 현황 · 전기사업허가</h2>
       <div class="meta" id="p3-meta">불러오는 중…</div>
@@ -369,6 +405,16 @@
       <div class="detail" id="p3-detail"></div>
     </div>
     <div class="foot" id="p3-foot">지자체를 선택하면 해당 지자체의 최근 30일 민원처리 내역이 표시됩니다.</div>
+  </section>
+  <!-- 정보창 5: SMP · REC 가격 동향 -->
+  <section class="panel p5" id="mk-panel" aria-labelledby="p5-title">
+    <div class="panel-head">
+      <h2 id="p5-title">SMP · REC 가격 동향</h2>
+      <div class="meta" id="mk-meta">불러오는 중…</div>
+      <div class="mk-tabs" id="mk-tabs" role="group" aria-label="지역"></div>
+    </div>
+    <div class="mk-body" id="mk-body"></div>
+    <div class="foot" id="mk-foot">SMP: 한국전력거래소 계통한계가격 및 수요예측(하루전 발전계획용) · REC: 한국전력거래소 REC 현물시장 정보 · 공공데이터포털</div>
   </section>
 </main>
 
@@ -1332,6 +1378,149 @@
         $sel.textContent = ""; var o = el("option", "", "데이터 없음"); o.value = ""; $sel.appendChild(o); $sel.disabled = true;
         showState("data/minwon.json 파일을 찾을 수 없습니다. (미리보기는 주소 끝에 ?demo=1 을 붙여 보세요)");
       });
+  })();
+
+
+  /* ---------- 정보창 5 · SMP·REC 가격 동향 (data/market.json 을 그린다. 인증키는 화면에 없다) ---------- */
+  (function () {
+    var URLM = demo ? "data/market.sample.json" : "data/market.json";
+    var $strip = document.getElementById("mkt-strip"), $body = document.getElementById("mk-body"), $meta = document.getElementById("mk-meta"), $tabs = document.getElementById("mk-tabs");
+    var db = null, area = "육지", NS = "http://www.w3.org/2000/svg";
+    function num(v) { var n = parseFloat(String(v == null ? "" : v).replace(/,/g, "")); return isFinite(n) ? n : null; }
+    function kst(off) { return new Date(Date.now() + 9 * 3600e3 + (off || 0) * 86400e3).toISOString().slice(0, 10).replace(/-/g, ""); }
+    function kstHour() { return new Date(Date.now() + 9 * 3600e3).getUTCHours(); }
+    function f(n, d) { return n == null ? "-" : n.toLocaleString("ko-KR", { minimumFractionDigits: d || 0, maximumFractionDigits: d == null ? 0 : d }); }
+    function ymd(k) { return k.slice(0, 4) + "." + k.slice(4, 6) + "." + k.slice(6, 8); }
+    function mdh(k) { return k.slice(4, 6) + "/" + k.slice(6, 8); }
+    function E(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function S(tag, attrs, text) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+    function avg(a) { var v = (a || []).filter(function (x) { return x != null; }); return v.length ? v.reduce(function (p, c) { return p + c; }, 0) / v.length : null; }
+    function ext(a, hi) { var b = null, bi = -1; (a || []).forEach(function (x, i) { if (x != null && (b == null || (hi ? x > b : x < b))) { b = x; bi = i; } }); return b == null ? null : { v: b, i: bi }; }
+
+    /* 꺾은선 그래프: series = [{c:"l0", pts:[값|null …]}], labels = x축 글자(몇 개만) */
+    function chart(series, labels, o) {
+      o = o || {};
+      var W = 320, H = 118, L = 34, R = 8, T = 8, B = 18, all = [];
+      series.forEach(function (s) { s.pts.forEach(function (v) { if (v != null) all.push(v); }); });
+      var svg = S("svg", { "class": "mk-svg", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": o.label || "추이 그래프" });
+      if (!all.length) { svg.appendChild(S("text", { x: 10, y: 30 }, "표시할 값이 없습니다")); return svg; }
+      var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
+      if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+      var pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+      var n = Math.max.apply(null, series.map(function (s) { return s.pts.length; }));
+      function X(i) { return L + (n <= 1 ? 0 : (W - L - R) * i / (n - 1)); }
+      function Y(v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); }
+      [lo + pad, (lo + hi) / 2, hi - pad].forEach(function (v) {
+        svg.appendChild(S("line", { "class": "ax", x1: L, x2: W - R, y1: Y(v), y2: Y(v) }));
+        svg.appendChild(S("text", { x: L - 4, y: Y(v) + 3, "text-anchor": "end" }, f(v, o.d == null ? 0 : o.d)));
+      });
+      (labels || []).forEach(function (lb) { svg.appendChild(S("text", { x: X(lb.i), y: H - 4, "text-anchor": lb.i === 0 ? "start" : lb.i >= n - 1 ? "end" : "middle" }, lb.t)); });
+      series.forEach(function (s) {
+        var d = "", pen = false, last = -1;
+        s.pts.forEach(function (v, i) { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1); pen = true; last = i; });
+        if (d) svg.appendChild(S("path", { "class": "ln " + s.c, d: d }));
+        if (last >= 0 && s.dot !== false) svg.appendChild(S("circle", { "class": "d" + s.c.slice(1), cx: X(last), cy: Y(s.pts[last]), r: 2.6 }));
+        if (s.mark != null && s.pts[s.mark] != null) svg.appendChild(S("circle", { "class": "d" + s.c.slice(1), cx: X(s.mark), cy: Y(s.pts[s.mark]), r: 3.4 }));
+      });
+      return svg;
+    }
+    function tile(t, v, unit, cls) { var d = E("div", "mk-tile"); d.appendChild(E("div", "t", t)); var x = E("div", "v" + (cls ? " " + cls : "")); x.appendChild(document.createTextNode(v)); if (unit) x.appendChild(E("small", "", " " + unit)); d.appendChild(x); return d; }
+
+    /* ---- REC: 응답 항목 이름이 달라도 읽히도록 이름 모양으로 값을 고른다 ---- */
+    var MET = [["close", /cls|clos|종가|end/i], ["avg", /avg|mean|평균/i], ["high", /high|hgh|hgst|max|최고/i], ["low", /low|lwst|min|최저/i], ["amt", /amt|amount|금액/i], ["cnt", /cnt|count|건수/i], ["vol", /qty|vol|량/i]];
+    function regOf(t) { return /제주|jeju|jj/i.test(t) ? "제주" : /육지|land|mainland/i.test(t) ? "육지" : ""; }
+    function pickRec(rows) {
+      var out = { "육지": {}, "제주": {} };
+      (rows || []).forEach(function (r) {
+        var rr = ""; Object.keys(r).forEach(function (k) { if (!rr) rr = regOf(String(r[k])) || (/area|region|지역|구분|nm$/i.test(k) ? regOf(k + String(r[k])) : ""); });
+        Object.keys(r).forEach(function (k) {
+          if (/bzDd|date|ymd|dd$/i.test(k)) return;
+          var m = null; MET.forEach(function (x) { if (!m && x[1].test(k)) m = x[0]; });
+          var v = num(r[k]); if (!m || v == null) return;
+          var rg = regOf(k) || rr || "육지"; if (out[rg][m] == null) out[rg][m] = v;
+        });
+      });
+      return out;
+    }
+    function recSeries() {
+      var days = ((db.rec || {}).days) || {}, ks = Object.keys(days).sort(), arr = [];
+      ks.forEach(function (k) { var p = pickRec(days[k])[area]; arr.push({ k: k, p: p }); });
+      return arr;
+    }
+
+    function smpSec() {
+      var sec = E("div", "mk-sec"), days = ((db.smp || {}).days) || {}, t0 = kst(0), t1 = kst(1);
+      var a0 = (days[t0] || {})[area], a1 = (days[t1] || {})[area];
+      var h = E("h3", "", "SMP (원/kWh)"); h.appendChild(E("small", "", area + " · 시간별 · 전력거래소 공표")); sec.appendChild(h);
+      if (!a0 && !a1) { sec.appendChild(E("div", "mk-warn", "오늘·내일 SMP 값이 아직 없습니다.")); return sec; }
+      var hr = kstHour(), cur = a0 ? a0[hr] : null, mx = ext(a0, true), mn = ext(a0, false), tiles = E("div", "mk-tiles");
+      tiles.appendChild(tile("지금(" + (hr + 1) + "시 구간)", f(cur, 1), "원"));
+      tiles.appendChild(tile("오늘 평균", f(avg(a0), 1), "원"));
+      tiles.appendChild(tile("오늘 최고", mx ? f(mx.v, 1) : "-", mx ? "원 · " + (mx.i + 1) + "시" : ""));
+      tiles.appendChild(tile("오늘 최저", mn ? f(mn.v, 1) : "-", mn ? "원 · " + (mn.i + 1) + "시" : ""));
+      if (a1) tiles.appendChild(tile("내일 평균", f(avg(a1), 1), "원"));
+      sec.appendChild(tiles);
+      sec.appendChild(E("div", "mk-cap", "시간별 (1~24시, 해당 시간 끝 기준)"));
+      var ser = [{ c: "l0", pts: a0 || [], mark: a0 ? hr : null, dot: false }];
+      if (a1) ser.push({ c: "l1", pts: a1, dot: false });
+      sec.appendChild(chart(ser, [{ i: 0, t: "1시" }, { i: 5, t: "6시" }, { i: 11, t: "12시" }, { i: 17, t: "18시" }, { i: 23, t: "24시" }], { d: 0, label: "시간별 SMP" }));
+      var lg = E("div", "mk-leg"); var l0 = E("span"); l0.appendChild(E("i")); l0.firstChild.style.background = "var(--accent)"; l0.appendChild(document.createTextNode("오늘")); lg.appendChild(l0);
+      if (a1) { var l1 = E("span"); l1.appendChild(E("i")); l1.firstChild.style.background = "var(--new)"; l1.appendChild(document.createTextNode("내일")); lg.appendChild(l1); }
+      sec.appendChild(lg);
+      var ks = Object.keys(days).filter(function (k) { return k <= t0 && days[k][area]; }).sort().slice(-30), dv = ks.map(function (k) { return avg(days[k][area]); });
+      if (ks.length > 2) {
+        sec.appendChild(E("div", "mk-cap", "일평균 최근 " + ks.length + "일 (" + mdh(ks[0]) + " ~ " + mdh(ks[ks.length - 1]) + ")"));
+        sec.appendChild(chart([{ c: "l0", pts: dv }], [{ i: 0, t: mdh(ks[0]) }, { i: ks.length - 1, t: mdh(ks[ks.length - 1]) }], { d: 0, label: "SMP 일평균" }));
+      }
+      return sec;
+    }
+    function recSec() {
+      var sec = E("div", "mk-sec"), ser = recSeries();
+      var h = E("h3", "", "REC 현물시장 (원/REC)"); h.appendChild(E("small", "", area + " · 장이 열린 날 기준(약 주 2회)")); sec.appendChild(h);
+      var have = ser.filter(function (x) { return x.p && (x.p.close != null || x.p.avg != null); });
+      if (!have.length) {
+        var fl = ((db.rec || {}).fields) || [];
+        sec.appendChild(E("div", "mk-warn", ((db.rec || {}).days && Object.keys(db.rec.days).length) ? "REC 가격 항목을 찾지 못했습니다. (응답 항목: " + fl.join(", ") + ")" : "REC 거래 자료가 아직 없습니다."));
+        return sec;
+      }
+      var last = have[have.length - 1], prev = have[have.length - 2], key = last.p.close != null ? "close" : "avg";
+      var diff = prev && prev.p[key] != null ? last.p[key] - prev.p[key] : null, tiles = E("div", "mk-tiles");
+      tiles.appendChild(tile(ymd(last.k) + " 종가", f(last.p.close != null ? last.p.close : last.p.avg), "원"));
+      if (last.p.avg != null) tiles.appendChild(tile("평균가", f(last.p.avg), "원"));
+      if (last.p.high != null) tiles.appendChild(tile("최고", f(last.p.high), "원"));
+      if (last.p.low != null) tiles.appendChild(tile("최저", f(last.p.low), "원"));
+      if (diff != null) tiles.appendChild(tile("전 거래일 대비", (diff > 0 ? "▲ " : diff < 0 ? "▼ " : "") + f(Math.abs(diff)), "원", diff > 0 ? "up" : diff < 0 ? "dn" : ""));
+      sec.appendChild(tiles);
+      var pts = have.map(function (x) { return x.p[key]; }), n = have.length;
+      sec.appendChild(E("div", "mk-cap", (key === "close" ? "종가" : "평균가") + " 추이 · 최근 " + n + "회 장 (" + mdh(have[0].k) + " ~ " + mdh(last.k) + ")"));
+      var series = [{ c: "l0", pts: pts }];
+      if (key === "close" && have.some(function (x) { return x.p.avg != null; })) series.push({ c: "l2", pts: have.map(function (x) { return x.p.avg; }), dot: false });
+      sec.appendChild(chart(series, [{ i: 0, t: mdh(have[0].k) }, { i: n - 1, t: mdh(last.k) }], { d: 0, label: "REC 가격 추이" }));
+      var tb = E("table", "mk-t"), hd = E("tr"); ["거래일", "종가", "평균가", "최고", "최저"].forEach(function (c) { hd.appendChild(E("th", "", c)); }); tb.appendChild(hd);
+      have.slice(-5).reverse().forEach(function (x) { var tr = E("tr"); tr.appendChild(E("td", "", ymd(x.k))); ["close", "avg", "high", "low"].forEach(function (m) { tr.appendChild(E("td", "", f(x.p[m]))); }); tb.appendChild(tr); });
+      sec.appendChild(tb);
+      return sec;
+    }
+    function strip() {
+      $strip.textContent = ""; var days = ((db.smp || {}).days) || {}, a0 = (days[kst(0)] || {})["육지"], a1 = (days[kst(1)] || {})["육지"];
+      function chip(k, v, cls) { var a = E("a"); a.href = "#mk-panel"; a.appendChild(E("span", "k", k)); var b = E("b", cls || "", v); a.appendChild(b); a.addEventListener("click", function () { var p = document.getElementById("mk-panel"); p.classList.remove("collapsed"); }); $strip.appendChild(a); }
+      if (a0) chip("SMP 육지 오늘 평균", f(avg(a0), 1) + "원" + (a1 ? " · 내일 " + f(avg(a1), 1) + "원" : ""));
+      var have = recSeries().filter(function (x) { return x.p && (x.p.close != null || x.p.avg != null); });
+      if (have.length) {
+        var l = have[have.length - 1], p = have[have.length - 2], key = l.p.close != null ? "close" : "avg", d = p && p.p[key] != null ? l.p[key] - p.p[key] : null;
+        chip("REC 육지 " + mdh(l.k) + (key === "close" ? " 종가" : " 평균"), f(l.p[key]) + "원" + (d ? (d > 0 ? " ▲" : " ▼") + f(Math.abs(d)) : ""), d > 0 ? "up" : d < 0 ? "dn" : "");
+      }
+      $strip.hidden = !$strip.childNodes.length;
+    }
+    function draw() {
+      $body.textContent = ""; $body.appendChild(smpSec()); $body.appendChild(recSec());
+      $meta.textContent = "마지막 확인 " + (db.updated || "-") + " · SMP는 매일 밤 11시경, REC는 장이 열린 날 저녁에 갱신됩니다";
+      $tabs.textContent = "";
+      ["육지", "제주"].forEach(function (a) { var b = E("button", "chip", a); b.type = "button"; b.setAttribute("aria-pressed", a === area ? "true" : "false"); b.addEventListener("click", function () { area = a; draw(); }); $tabs.appendChild(b); });
+    }
+    fetch(URLM, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) { db = j; strip(); draw(); }).catch(function () {
+      $meta.textContent = "아직 시세 자료가 없습니다. (Actions → 시세 수집을 한 번 실행해 주세요)"; $body.textContent = "";
+    });
   })();
 
   /* ---------- 정보창 접기/펼치기 (처음에는 모두 펼쳐 둠) ---------- */
