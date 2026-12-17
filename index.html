@@ -616,7 +616,7 @@
       t = t.replace(/\s*(?:부지|토지|대지)?\s*경계(?:선)?(?:으로|로)?$/, "").replace(/의$/, "").replace(/\s*부지$/, "");
       if (/(?:하며|이며|으며|하고|이고|하여|하되|하면|며)$/.test(t.trim())) return "";      // ‘…설치하여야 하며 부지경계로부터’ 의 ‘하며’ 같은 서술어는 이름이 아니다
       if (/^(?:건축\s*)?(?:대지|토지|부지)$|^사업\s*(?:부지|대지|구역|지)?$|^해당|^발전/.test(t.trim())) return "";      // ‘건축대지 경계로부터’ 처럼 자기 자신(설치할 땅)을 가리키는 말은 이름이 아니다
-      if (/(?:으로|로)$|경계\s*선$|높이|^선$|발전시설(?:로)?$/.test(t.trim())) return "";      // ‘대지경계 선으로’, ‘높이로 발전시설로’ 같은 낱말 조각은 이름이 아니다
+      if (/(?:으로|로)$|경계\s*선$|높이|^선$|발전시설(?:로)?$|^(?:지적(?:선|경계(?:선)?)|토지경계(?:선)?|대지경계(?:선)?|인접\s*토지)$/.test(t.trim())) return "";      // ‘지적선’(땅의 경계선)은 재는 기준선일 뿐 거리를 두어야 할 대상이 아니다      // ‘대지경계 선으로’, ‘높이로 발전시설로’ 같은 낱말 조각은 이름이 아니다
       return t.length >= 2 && t.length <= 14 ? t : "";
     }
     /* ‘인접 토지(대지·부지) 경계로부터 ○m 이상 이격하여 완충공간…’ 은 무엇으로부터의 거리가 아니라 공사·설치 방법이므로 발전시설 설치기준으로 본다 */
@@ -877,7 +877,7 @@
       for (var oi = rows.length - 1; oi >= 0; oi--) {
         var ot = rows[oi].text || "";
         if (OTHERFAC.test(ot) && !/태양/.test(ot)) { rows.splice(oi, 1); continue; }      // 같은 표에 들어 있는 다른 시설(폐차장·도축장·자원순환시설 등)의 기준은 태양광 요약에서 뺀다
-        rows[oi].text = ot.replace(/^([\s\S]*?)(?:(?<=[)>\]])|\s+)(?:[가나다라마바사아자차카타파하]|\d{1,2})\.\s*$/, function (m, h) { return /\d\.\s*$/.test(h) ? m : h; });      // 줄 끝에 남은 목록 번호(‘가.’ ‘2.’) 제거
+        ot = ot.replace(/(미터|킬로미터|m|㎞|km)다\.\s*$/, "$1."); rows[oi].text = ot.replace(/^([\s\S]*?)(?:(?<=[)>\]])|\s+)(?:[가나다라마바사아자차카타파하]|\d{1,2})\.\s*$/, function (m, h) { return /\d\.\s*$/.test(h) ? m : h; });      // 줄 끝에 남은 목록 번호(‘가.’ ‘2.’) 제거
       }
       for (var di = rows.length - 1; di >= 0; di--) if (/<\s*삭제[^>]*>\s*\.?\s*$/.test(rows[di].text || "")) rows.splice(di, 1);      // ‘<삭제 2026.11.12.>’ 로 끝나는 줄은 이미 폐지된 조항이므로 보여 주지 않는다
       rows.forEach(function (r) {      // 거리를 무엇에서 재는지(기준점) 꼬리표 — 문장에 분명히 나온 것만 붙인다
@@ -923,7 +923,9 @@
       });
       if (sepEx.length) {      // 예외 조항: 맨 아래에 제목(굵게)과 내용
         var er = el("div", "sr"); er.appendChild(el("div", "k", "예외조항"));
-        var ev = el("div", "v"); sepEx.slice(0, 4).forEach(function (x) { var it2 = el("div", "it ex"); if (x.cats && x.cats.length) it2.appendChild(el("b", "", "[" + x.cats.join(" · ") + "] ")); it2.appendChild(el("span", "tx", x.t)); ev.appendChild(it2); });
+        var grp = [], gi = {};      // 같은 항목들에 걸친 예외는 한 묶음으로 합쳐 [항목…] 표시를 한 번만 보여 준다
+        sepEx.forEach(function (x) { var key = (x.cats || []).join("|"); if (gi[key] === undefined) { gi[key] = grp.length; grp.push({ cats: x.cats || [], ts: [] }); } grp[gi[key]].ts.push(x.t); });
+        var ev = el("div", "v"); grp.slice(0, 4).forEach(function (g) { var it2 = el("div", "it ex"); if (g.cats.length) it2.appendChild(el("b", "", "[" + g.cats.join(" · ") + "] ")); it2.appendChild(el("span", "tx", g.ts.length > 1 ? g.ts.map(function (t) { return "· " + t; }).join("\n") : g.ts[0])); ev.appendChild(it2); });;
         er.appendChild(ev); wrap.appendChild(er);
       }
       if (srcs.length) wrap.appendChild(el("div", "srcline", "출처: " + srcs.join(" · ")));      // 출처는 맨 아래에 한 번만
