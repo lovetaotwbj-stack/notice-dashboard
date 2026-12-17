@@ -1,0 +1,27 @@
+name: 요약 전체 점검
+
+# 저장된 분석 결과에 화면과 같은 요약 규칙을 적용해, 전국 조례의 요약을 한 파일(review.txt)로 만듭니다. 이상한 줄에는 [점검] 표시가 붙습니다.
+# 사용: Actions → "요약 전체 점검" → Run workflow → 끝나면 실행 결과 맨 아래 Artifacts 의 review 를 내려받으세요.
+# (읽기만 하며, 저장소 파일은 바꾸지 않습니다)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: 점검
+        run: node scripts/review_summaries.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review
+          path: review.txt
