@@ -111,6 +111,12 @@
   .o-solar .sr .k { font-weight: 700; word-break: keep-all; }
   .o-solar .sr .v .tx { word-break: keep-all; }
   .o-solar .sr .v .it + .it { margin-top: 6px; padding-top: 6px; border-top: 1px dotted var(--line); }
+  .o-solar .pics { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .o-solar .pics .pt { font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+  .o-solar .pics .pg { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 4px; }
+  .o-solar .pics figure { margin: 0; max-width: 100%; }
+  .o-solar .pics img { display: block; max-width: 100%; max-height: 320px; width: auto; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
+  .o-solar .pics figcaption { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .o-solar .sum .srcline { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
   .o-solar .sr .v .src2 { display: block; font-size: 10px; color: var(--muted); opacity: .85; margin-top: 1px; }
   .o-solar .chip { display: inline-block; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 8px; margin-left: 6px; white-space: nowrap; }
@@ -542,7 +548,7 @@
     function bldgCat(l) { return /별표\s*\d+\s*(?:의\s*\d+\s*)?제\s*\d+\s*호(?:의\s*\d+)?\s*(?:의|,)?[^.;]{0,24}발전\s*시설|제\s*\d+\s*호의\s*발전\s*시설/.test(l) && !/태양/.test(l); }
     var NONSOL = /풍력|풍차|풍황|풍속|블레이드|터빈|정온\s*시설|수력|조력|지열|연료전지|바이오|화력|원자력|열병합/;      // 풍력에만 쓰는 말(정온시설·블레이드 등)이 있어도 풍력 기준으로 본다
     var KNOWN = [
-      ["주택·주거밀집지역", /주거\s*밀집\s*지역|주택/g],
+      ["주택·주거밀집지역", /주거\s*밀집\s*지역|주택|가구\s*수|민가|인가/g],
       ["도로", /도로|주진입로/g],
       ["자연취락지구", /자연\s*취락\s*지구/g],
       ["관광지", /관광/g],
@@ -560,6 +566,7 @@
       var w = t.split(/\s+/);
       if (w.length === 2 && /[은는이가을를]$/.test(w[0])) t = w[1];
       t = t.replace(/\s*(?:부지|토지|대지)?\s*경계(?:선)?(?:으로|로)?$/, "").replace(/의$/, "").replace(/\s*부지$/, "");
+      if (/^(?:건축\s*)?(?:대지|토지|부지)$|^사업\s*(?:부지|대지|구역|지)?$|^해당|^발전/.test(t.trim())) return "";      // ‘건축대지 경계로부터’ 처럼 자기 자신(설치할 땅)을 가리키는 말은 이름이 아니다
       return t.length >= 2 && t.length <= 14 ? t : "";
     }
     /* ‘인접 토지(대지·부지) 경계로부터 ○m 이상 이격하여 완충공간…’ 은 무엇으로부터의 거리가 아니라 공사·설치 방법이므로 발전시설 설치기준으로 본다 */
@@ -802,6 +809,32 @@
       if (srcs.length) wrap.appendChild(el("div", "srcline", "출처: " + srcs.join(" · ")));      // 출처는 맨 아래에 한 번만
       box.appendChild(wrap);
     }
+    /* 별표 안에 있는 도식(그림) — 수집기가 꺼내 둔 그림만 보여 준다. 개정으로 그림이 사라지면 자료에서도 빠지므로 여기서도 저절로 사라진다. */
+    function renderPics(box, byl) {
+      var skip = 0, blocks = [];
+      byl.forEach(function (b) {
+        skip += b.picSkip || 0;
+        var ok = (b.pics || []).filter(function (p) { return p && /^img\/\d+\/[0-9A-Za-z_]+\.(?:jpg|png|gif)$/.test(p.f || ""); });
+        if (ok.length) blocks.push({ b: b, pics: ok });
+      });
+      if (!blocks.length && !skip) return;
+      var wrap = el("div", "pics");
+      wrap.appendChild(el("div", "pt", "📐 원문 별표의 도식(그림)"));
+      blocks.forEach(function (x) {
+        var g = el("div", "pg");
+        x.pics.forEach(function (p) {
+          var fig = el("figure"), a = document.createElement("a"), im = document.createElement("img");
+          im.src = DIR + p.f; im.alt = String(p.cap || "별표 도식"); im.loading = "lazy";
+          a.href = DIR + p.f; a.target = "_blank"; a.rel = "noopener"; a.appendChild(im);
+          fig.appendChild(a); g.appendChild(fig);
+        });
+        wrap.appendChild(el("div", "sm", (x.b.name || "별표").replace(/\s*\(.*$/, "") + " · " + (x.pics[0].cap || "")));
+        wrap.appendChild(g);
+      });
+      if (skip) wrap.appendChild(el("div", "sm", "화면에 바로 띄울 수 없는 형식의 그림 " + skip + "장이 더 있습니다. 원문 별표(전체 발췌의 ‘원본 ↗’)에서 확인해 주세요."));
+      wrap.appendChild(el("div", "sm", "그림은 조례 원문 별표에 들어 있던 것을 그대로 가져온 것입니다."));
+      box.appendChild(wrap);
+    }
     function renderSolar(box, d) {
       box.textContent = "";
       var head = el("div", "st", "☀ 태양광 설치기준"); head.appendChild(el("small", "", "거리·경사 기준 자동 정리 · 전체 원문은 아래 버튼"));
@@ -813,6 +846,7 @@
         var rows = summarize({ law: law, byl: byl });
         if (rows.length) renderSummary(box, rows);
         else box.appendChild(el("div", "sm", "거리·경사 기준을 자동으로 정리하지 못했습니다. 아래 ‘전체 발췌’에서 원문을 확인해 주세요."));
+        renderPics(box, d.byl || []);
         var full = el("div", "sfull"); full.hidden = true;
         if (law.length) {
           full.appendChild(el("div", "src", "조례 본문"));
