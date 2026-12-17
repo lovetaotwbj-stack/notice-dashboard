@@ -866,6 +866,7 @@
           feed(g.lines, shortSrc(b.name));
         });
       });
+      for (var di = rows.length - 1; di >= 0; di--) if (/<\s*삭제[^>]*>\s*\.?\s*$/.test(rows[di].text || "")) rows.splice(di, 1);      // ‘<삭제 2026.11.12.>’ 로 끝나는 줄은 이미 폐지된 조항이므로 보여 주지 않는다
       rows.forEach(function (r) {      // 거리를 무엇에서 재는지(기준점) 꼬리표 — 문장에 분명히 나온 것만 붙인다
         var t = r.text || "", b = [];
         if (r.cat === "발전시설 설치기준") { r.basis = b; return; }      // 설치기준 줄에는 기준점 꼬리표를 붙이지 않는다
