@@ -111,6 +111,8 @@
   .o-solar .sr .k { font-weight: 700; word-break: keep-all; }
   .o-solar .sr .v .tx { word-break: keep-all; }
   .o-solar .sr .v .it + .it { margin-top: 6px; padding-top: 6px; border-top: 1px dotted var(--line); }
+  .o-solar .sum .bs { display: inline-block; margin-left: 2px; padding: 0 6px; border-radius: 8px; background: #eef3ff; color: #2b4a9a; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+  .o-solar .sum .exc { margin: 2px 0 0 10px; font-size: 11.5px; color: var(--muted); }
   .o-solar .pics { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
   .o-solar .pics .pt { font-size: 12px; font-weight: 700; margin-bottom: 4px; }
   .o-solar .pics .pg { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 4px; }
@@ -674,6 +676,7 @@
         else if (label.adj) r.adj = true;
         else if (cl.length > r.cl.length) { r.cl = cl; r.text = show(cl, pos, end, tight); }
         if (r.vals.indexOf(v) < 0) r.vals.push(v);
+        return r;
       }
       /* 표(별표) 안의 값: 수집기가 '위쪽·왼쪽 제목 칸'을 붙여 "▦ 주거밀집지역 (10호 이상): 300m 이상" 꼴로 넘겨 준다 */
       function addTbl(line, src) {
@@ -690,6 +693,13 @@
       /* 태양광이 아닌 발전시설(풍력·수력·지열·연료전지 등)의 기준은 제외한다. (‘발전시설’이라는 말만 같아서 딸려 오는 것을 막는다) */
       function offTopic(t) { return NONSOL.test(t) && !/태양\s*광|태양\s*열/.test(t); }
       var ANCHX = /태양|발전\s*(?:시설|설비)|신?재생\s*에너지/;
+      /* '다만 …' / '제1항에도 불구하고 …' 같은 예외 문장 — 거리 기준 바로 뒤에 이어 붙여 보여 준다 */
+      var EXC = /^\s*(?:[①-⑳㉑-㉟]\s*)?(?:[가-힣]{1,8}(?:은|는)\s+)?(?:다만|제\s*\d+\s*항(?:\s*(?:및|또는|,)\s*제\s*\d+\s*항)*\s*(?:의\s*규정)?\s*에도\s*불구)/;
+      function excText(t) {
+        t = tidy(t).replace(/^\s*[①-⑳㉑-㉟]\s*/, "").trim();
+        if (t.length > 300) { var q = t.lastIndexOf(" ", 300); t = t.slice(0, q > 180 ? q : 300) + "…"; }
+        return t;
+      }
       function feed(lines, src, gate) {
         var raws = [], skip = [], wl = -1;      // wl: 제외 중인 제목의 번호 깊이(-1이면 제외 중 아님)
         (lines || []).forEach(function (raw) {      // 한 줄에 ①②③ 항이 붙어 있으면 항마다 나눈다. 풍력 등 다른 발전 방식의 항은 통째로 뺀다
@@ -767,9 +777,13 @@
                 else prev = lb;
                 prevIdx = m.index; ents.push({ lb: lb, v: m[1] + unitOf(m[2]) });
               }
+              var exs = [];
+              for (var xq = pj + 1; xq < parts.length && EXC.test(parts[xq]) && !offTopic(parts[xq]); xq++) exs.push(excText(parts[xq]));      // 같은 항 안의 '다만, …'
+              for (var xr = i + 1; xr < raws.length && xr <= i + 2 && !skip[xr]; xr++) { if (EXC.test(raws[xr]) && !offTopic(raws[xr])) exs.push(excText(raws[xr])); else if (lvOf(raws[xr]) > 0 && lvOf(raws[xr]) <= lvOf(raw)) break; }      // 다음 항(②)의 예외
               ents.forEach(function (e, i) {
                 var nx; for (var j = i + 1; j < ents.length; j++) if (ents[j].lb.name !== e.lb.name && ents[j].lb.pos > e.lb.pos) { nx = ents[j].lb.pos; break; }
-                add(e.lb, e.lb.pos, cl, e.v, src, nx, ents.some(function (z) { return z.lb.name !== e.lb.name; }));
+                var rr = add(e.lb, e.lb.pos, cl, e.v, src, nx, ents.some(function (z) { return z.lb.name !== e.lb.name; }));
+                exs.forEach(function (x) { rr.exc = rr.exc || []; if (x && rr.exc.indexOf(x) < 0 && rr.exc.length < 2) rr.exc.push(x); });
               });
             }
             if (/경사도/.test(cl)) {
@@ -788,6 +802,13 @@
           feed(g.lines, shortSrc(b.name));
         });
       });
+      rows.forEach(function (r) {      // 거리를 무엇에서 재는지(기준점) 꼬리표 — 문장에 분명히 나온 것만 붙인다
+        var t = r.text || "", b = [];
+        if (/(?:부지|대지|토지|사업\s*부지)\s*경계(?:선)?|경계선|구역\s*경계/.test(t)) b.push("부지 경계 기준");
+        if (!b.length && /외벽/.test(t)) b.push("외벽 기준");
+        if (!b.length && /(?:발전\s*시설|발전\s*설비|태양광\s*발전\s*(?:시설|설비)?|태양광|시설)(?:\s*(?:의|으로|로))?\s*(?:[가-힣]{1,6}\s*)?(?:으로|로)?\s*부터/.test(t.replace(/(?:부지|대지|토지)\s*경계(?:선)?/g, ""))) b.push("시설 기준");
+        r.basis = b;
+      });
       rows.sort(function (x, y) { return x.ci - y.ci || (x.cat < y.cat ? -1 : x.cat > y.cat ? 1 : 0) || ((y.adj ? 1 : 0) - (x.adj ? 1 : 0)); });
       return rows;
     }
@@ -799,6 +820,8 @@
         if (shown[r.cat] > (r.cat === "발전시설 설치기준" ? 1 : 3)) return;      // 설치기준은 대표 1건만
         var it = el("div", "it");
         it.appendChild(el("span", "tx", r.text));
+        (r.basis || []).forEach(function (b) { it.appendChild(document.createTextNode(" ")); it.appendChild(el("span", "bs", b)); });
+        (r.exc || []).forEach(function (x) { it.appendChild(el("div", "exc", "↳ 예외: " + x)); });
         if (r.src && srcs.indexOf(r.src) < 0) srcs.push(r.src);
         if (vbox[r.cat]) { vbox[r.cat].appendChild(it); return; }      // 같은 항목 이름은 한 번만 쓰고 내용만 아래로 이어 붙인다
         var row = el("div", "sr");
