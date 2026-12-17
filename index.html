@@ -1460,6 +1460,8 @@
       tiles.appendChild(tile("오늘 최저", mn ? f(mn.v, 1) : "-", mn ? "원 · " + (mn.i + 1) + "시" : ""));
       if (a1) tiles.appendChild(tile("내일 평균", f(avg(a1), 1), "원"));
       sec.appendChild(tiles);
+      var oth = (days[t0] || {})[area === "육지" ? "제주" : "육지"];
+      if (a0 && oth && a0.every(function (v, i) { return v === oth[i]; })) sec.appendChild(E("div", "mk-warn", "※ 오늘은 육지와 제주의 SMP가 모든 시간대에서 같은 값으로 공표되었습니다. (전력거래소 원자료 그대로입니다)"));
       sec.appendChild(E("div", "mk-cap", "시간별 (1~24시, 해당 시간 끝 기준)"));
       var ser = [{ c: "l0", pts: a0 || [], mark: a0 ? hr : null, dot: false }];
       if (a1) ser.push({ c: "l1", pts: a1, dot: false });
