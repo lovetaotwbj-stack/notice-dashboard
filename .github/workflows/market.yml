@@ -1,0 +1,46 @@
+name: 시세 수집
+
+# 한국전력거래소 REC 현물시장 가격을 받아 data/market.json 에 쌓습니다.
+# REC 장은 약 주 2회 열리므로, 평일 저녁(한국시간 16:40, 18:40)에 확인합니다.
+
+on:
+  schedule:
+    - cron: "40 7,9 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests
+
+      - name: REC 시세 수집
+        run: python scripts/fetch_market.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+
+      - name: 변경된 데이터 저장
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "notice-bot"
+          git config user.email "notice-bot@users.noreply.github.com"
+          git add data/market.json
+          if git diff --cached --quiet; then
+            echo "변경 없음"
+          else
+            git commit -m "시세 데이터 갱신 $(TZ=Asia/Seoul date +'%Y-%m-%d %H:%M')"
+            for i in 1 2 3 4 5; do
+              git pull --rebase && git push && break
+              sleep $((i * 3))
+            done
+          fi
