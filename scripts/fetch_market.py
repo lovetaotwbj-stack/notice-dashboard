@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""한국전력거래소 'REC 현물시장 정보' OPEN API 에서 거래일별 REC 가격을 받아 data/market.json 에 쌓습니다.
+"""한국전력거래소 OPEN API 에서 REC 현물시장 가격(거래일별)과 시간별 SMP(계통한계가격)를 받아 data/market.json 에 쌓습니다.
 
 - 인증키는 GitHub Secret(DATA_GO_KR_KEY)으로만 받습니다. 화면(index.html)에는 절대 들어가지 않습니다.
 - 이 API 는 하루 호출 100건 제한이므로, 이미 확인한 거래일은 다시 부르지 않고 새 날짜만 부릅니다.
@@ -22,6 +22,9 @@ KEY = unquote(os.environ.get("DATA_GO_KR_KEY", "").strip())      # 포털의 'En
 FIRST_DAYS = int(os.environ.get("FIRST_DAYS", "75"))             # 처음 실행할 때 거슬러 올라갈 일수
 MAX_CALLS = int(os.environ.get("MAX_CALLS", "85"))               # 한 번 실행에서 부를 최대 횟수(하루 100건 제한 안쪽)
 KEEP_DAYS = 400
+SMP_URL = "https://apis.data.go.kr/B552115/SmpWithForecastDemand/getSmpWithForecastDemand"
+SMP_FIRST_DAYS = int(os.environ.get("SMP_FIRST_DAYS", "30"))      # SMP 는 처음 실행할 때 최근 30일을 채운다
+SMP_KEEP_DAYS = 60
 OUT = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parent.parent / "data")) / "market.json"
 
 
@@ -79,6 +82,59 @@ def call(day):
     return code, msg, rows
 
 
+def smp_call(day):
+    """하루치 시간별 SMP. 결과: {"육지": [24개], "제주": [24개]} (값이 없는 시간은 None). 응답이 비어 있으면 {}"""
+    r = requests.get(SMP_URL, params={"serviceKey": KEY, "pageNo": 1, "numOfRows": 100, "dataType": "json", "date": day}, timeout=40)
+    j = r.json()
+    resp = j.get("response", j)
+    head = resp.get("header") or {}
+    code = str(head.get("resultCode", ""))
+    if code not in ("00", "0", ""):
+        raise RuntimeError("코드=%s 메시지=%s" % (code, str(head.get("resultMsg", ""))[:100]))
+    out = {}
+    for it in find_items(resp.get("body") or resp):
+        try:
+            h = int(str(it.get("hour", "")).strip())
+            v = round(float(str(it.get("smp", "")).strip()), 2)
+        except ValueError:
+            continue
+        if h == 0:
+            h = 24
+        area = str(it.get("areaName", "")).strip()
+        if area and 1 <= h <= 24 and str(it.get("date", day)).strip() in (day, ""):
+            out.setdefault(area, [None] * 24)[h - 1] = v
+    return out
+
+
+def do_smp(db, today):
+    """SMP: 지난 날은 한 번만, 오늘과 내일(하루전 발표분)은 매번 다시 받는다. (호출 제한과 별개로 하루 100건 제한이 따로 있다)"""
+    smp = db.setdefault("smp", {})
+    days = smp.setdefault("days", {})
+    want = [(today - timedelta(days=i)).strftime("%Y%m%d") for i in range(SMP_FIRST_DAYS, 1, -1)]
+    want = [k for k in want if not (k in days and all(v is not None for a in days[k].values() for v in a) and len(days[k]) >= 2)]
+    want += [(today - timedelta(days=1)).strftime("%Y%m%d"), today.strftime("%Y%m%d"), (today + timedelta(days=1)).strftime("%Y%m%d")]
+    want = list(dict.fromkeys(want))[-60:]
+    n, ok = 0, 0
+    for k in want:
+        try:
+            d = smp_call(k)
+        except Exception as ex:
+            print(f"  SMP {k} 실패: {mask(ex)[:160]}", file=sys.stderr)
+            if "코드=3" in str(ex) or "코드=2" in str(ex):
+                break
+            time.sleep(1)
+            continue
+        n += 1
+        if d:
+            days[k] = d
+            ok += 1
+        time.sleep(0.4)
+    cut = (today - timedelta(days=SMP_KEEP_DAYS)).strftime("%Y%m%d")
+    smp["days"] = {k: v for k, v in sorted(days.items()) if k >= cut}
+    last = max(smp["days"]) if smp["days"] else ""
+    print(f"SMP: 호출 {n}회, 받은 날 {ok}일, 저장된 날 {len(smp['days'])}일 (가장 최근 {last})")
+
+
 def main():
     if not KEY:
         sys.exit("오류: DATA_GO_KR_KEY 가 없습니다. 저장소 Settings → Secrets and variables → Actions 에 등록해 주세요.")
@@ -130,6 +186,10 @@ def main():
             if (today - datetime.strptime(k, "%Y%m%d").date()).days >= 2:
                 empty.add(k)      # 오늘·어제 값이 아직 안 올라왔을 수 있어 그 이틀은 휴장으로 확정하지 않는다
         time.sleep(0.4)
+    try:
+        do_smp(db, today)
+    except Exception as ex:
+        print("SMP 수집 중 오류:", mask(ex)[:200], file=sys.stderr)
     cut = (today - timedelta(days=KEEP_DAYS)).strftime("%Y%m%d")
     rec["days"] = {k: v for k, v in sorted(days.items()) if k >= cut}
     rec["empty"] = sorted(x for x in empty if x >= cut)
