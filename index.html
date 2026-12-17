@@ -111,6 +111,7 @@
   .o-solar .sr .k { font-weight: 700; word-break: keep-all; }
   .o-solar .sr .v .tx { word-break: keep-all; }
   .o-solar .sr .v .it + .it { margin-top: 6px; padding-top: 6px; border-top: 1px dotted var(--line); }
+  .o-solar .sum .it.ex { white-space: pre-line; }
   .o-solar .sum .it.exc { color: var(--muted); font-size: 12px; }
   .o-solar .sum .bs { display: inline-block; margin-left: 2px; padding: 0 6px; border-radius: 8px; background: #eef3ff; color: #2b4a9a; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
   .o-solar .pics { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -634,10 +635,15 @@
     function labelFor(cl, idx) {
       var pre = cl.slice(Math.max(0, idx - 100), idx).replace(/\([^)]*\)/g, "").slice(-60), base = idx - pre.length, best = null;
       if (isAdj(pre)) {
-        var post = cl.slice(idx, idx + 60), pm = /(?:미터|m|㎞|km)\s*(?:안|이내|이상|이하|밖|까지의?\s*범위|내)[에의]?\s*([^.;]{0,24})/.exec(post), pt = pm ? pm[1] : "";
+        var post = cl.slice(idx, idx + 110), pm = /(?:미터|m|㎞|km)\s*(?:안|이\s*내|이상|이하|밖|까지의?\s*범위|내)[에의]?\s*([^.;]{0,70})/.exec(post), pt = pm ? pm[1] : "";
         if (pt && /입지|설치|위치|거주|소재|존재|있|없|형성|포함|산재/.test(pt)) {      // ‘부지 경계로부터 200미터 안에 주택이 입지하지 아니할 것’ — 거리 뒤에 오는 대상으로 이름을 정한다
           var pb = null; KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var q = c[1].exec(pt); if (q && (!pb || q.index < pb.at)) pb = { name: c[0], ci: ci, pos: snapW(cl, Math.max(0, idx - 40)), at: q.index }; });
           if (pb) return pb;
+        }
+        var ss = Math.max(cl.lastIndexOf(". ", idx), cl.lastIndexOf("; ", idx), cl.lastIndexOf(":", idx)) + 1, bf = cl.slice(Math.max(ss, idx - 110), idx);      // 같은 문장 앞쪽: ‘주요관광지, … 에 해당하는 경우 발전설비 부지 경계선으로부터’
+        if (/해당\s*(?:하는|될)?\s*(?:경우|때|지역|구역)/.test(bf)) {
+          var pf = null; KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var q = c[1].exec(bf); if (q && (!pf || q.index < pf.at)) pf = { name: c[0], ci: ci, pos: snapW(cl, Math.max(ss, idx - 90)), at: q.index }; });
+          if (pf) return pf;
         }
         var ai = cl.lastIndexOf("인접", idx); return { name: "발전시설 설치기준", ci: 90, pos: ai >= 0 && idx - ai < 50 ? ai : snapW(cl, Math.max(0, idx - 40)), adj: true }; }
       KNOWN.forEach(function (c, ci) { c[1].lastIndex = 0; var m; while ((m = c[1].exec(pre))) { if (!best || m.index >= best.pos - base) best = { name: c[0], ci: ci, pos: base + m.index }; } });
@@ -742,9 +748,13 @@
       var ANCHX = /태양|발전\s*(?:시설|설비)|신?재생\s*에너지/;
       /* '다만 …' / '제1항에도 불구하고 …' 같은 예외 문장 — 거리 기준 바로 뒤에 이어 붙여 보여 준다 */
       var EXC = /^\s*(?:[①-⑳㉑-㉟]\s*)?(?:[가-힣]{1,8}(?:은|는)\s+)?(?:다만|제\s*\d+\s*항(?:\s*(?:및|또는|,)\s*제\s*\d+\s*항)*\s*(?:의\s*규정)?\s*에도\s*불구)/;
-      function excText(t) {
-        t = t.replace(/([가-힣.)])\s*(\d{1,2})\.\s*(?=[가-힣「]|\d+\s*[년월일개호%㎡가-힣])/g, "$1 ($2) ");      // 1. 2. 항목 번호는 (1) (2)로 살려 둔다
+      var CIR = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
+    function hangNo(t) { var c = /^\s*([①-⑳])/.exec(t); return c ? CIR.indexOf(c[1]) + 1 : 0; }
+    function refNos(t) { var r = [], re = /제\s*(\d+)\s*항/g, m, h = t.slice(0, 70); while ((m = re.exec(h))) r.push(+m[1]); return r; }
+    function excText(t) {
+        t = t.replace(/([가-힣.)])\s*(\d{1,2})\.\s*(?=[가-힣「]|\d+\s*[년월일개호%㎡가-힣])/g, "$1 \u00a7$2\u00a7 ");      // 1. 2. 항목 번호는 정리 과정에서 지워지지 않게 표시해 두었다가 (1) (2)로 되살린다
         t = tidy(t).replace(/^\s*[①-⑳㉑-㉟]\s*/, "").trim();
+        t = t.replace(/\u2039[^\u203a]*\u203a/g, " ").replace(/\[(?:본조신설|제목개정|전문개정|개정|신설|삭제)[^\]]*\]/g, " ").replace(/\s*\u00a7(\d{1,2})\u00a7\s*/g, "\n($1) ").replace(/[ \t]{2,}/g, " ").trim();
         if (t.length > 560) { var q = t.lastIndexOf(" ", 560); t = t.slice(0, q > 400 ? q : 560) + "…"; }
         return t;
       }
@@ -830,7 +840,8 @@
               var exs = [];
               if (ents.length) {
               for (var xq = pj + 1; xq < parts.length && EXC.test(parts[xq]) && !offTopic(parts[xq]); xq++) { exs.push(excText(parts[xq])); consumed[xq] = 1; }      // 같은 항 안의 '다만, …'
-              for (var xr = i + 1; xr < raws.length && xr <= i + 2 && !skip[xr]; xr++) { var bare = !/불구/.test(raws[xr].slice(0, 40)); if (EXC.test(raws[xr]) && !offTopic(raws[xr]) && (!bare || (xr === i + 1 && pj === last))) { exs.push(excText(raws[xr])); usedExc[xr] = 1; }      // ‘제1항에도 불구하고’는 그 항 전체의 예외, 그냥 ‘다만’은 바로 앞 기준에만 붙인다
+              var hn = hangNo(raw);
+              for (var xr = i + 1; xr < raws.length && xr <= i + (hn ? 6 : 2) && !skip[xr]; xr++) { var bare = !/불구/.test(raws[xr].slice(0, 40)), rf = bare ? [] : refNos(raws[xr]); if (hn && rf.length && rf.indexOf(hn) < 0) continue; if (EXC.test(raws[xr]) && !offTopic(raws[xr]) && (!bare || (xr === i + 1 && pj === last))) { exs.push(excText(raws[xr])); usedExc[xr] = 1; }      // ‘제1항에도 불구하고’는 그 항 전체의 예외, 그냥 ‘다만’은 바로 앞 기준에만 붙인다
               else if (EXC.test(raws[xr]) && bare) break; else if (lvOf(raws[xr]) > 0 && lvOf(raws[xr]) <= lvOf(raw)) break; }      // 다음 항(②)의 예외
               }
               ents.forEach(function (e, i) {
@@ -893,12 +904,12 @@
       });
       var sepEx = [];      // 한 항목에만 걸린 예외는 그 항목 바로 뒤에 잇고, 여러 항목에 걸친 예외만 맨 아래 ‘예외조항’으로 모은다
       (rows.excs || []).forEach(function (x) {
-        if (x.cats && x.cats.length === 1 && vbox[x.cats[0]]) { var ie = el("div", "it exc"); ie.appendChild(el("span", "tx", "↳ " + x.t)); vbox[x.cats[0]].appendChild(ie); }
+        if (x.cats && x.cats.length === 1 && vbox[x.cats[0]]) { var ie = el("div", "it exc ex"); ie.appendChild(el("span", "tx", "↳ " + x.t)); vbox[x.cats[0]].appendChild(ie); }
         else sepEx.push(x);
       });
       if (sepEx.length) {      // 예외 조항: 맨 아래에 제목(굵게)과 내용
         var er = el("div", "sr"); er.appendChild(el("div", "k", "예외조항"));
-        var ev = el("div", "v"); sepEx.slice(0, 4).forEach(function (x) { var it2 = el("div", "it"); if (x.cats && x.cats.length) it2.appendChild(el("b", "", "[" + x.cats.join(" · ") + "] ")); it2.appendChild(el("span", "tx", x.t)); ev.appendChild(it2); });
+        var ev = el("div", "v"); sepEx.slice(0, 4).forEach(function (x) { var it2 = el("div", "it ex"); if (x.cats && x.cats.length) it2.appendChild(el("b", "", "[" + x.cats.join(" · ") + "] ")); it2.appendChild(el("span", "tx", x.t)); ev.appendChild(it2); });
         er.appendChild(ev); wrap.appendChild(er);
       }
       if (srcs.length) wrap.appendChild(el("div", "srcline", "출처: " + srcs.join(" · ")));      // 출처는 맨 아래에 한 번만
