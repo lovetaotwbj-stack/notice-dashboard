@@ -1847,7 +1847,7 @@
         var first = row, sum = 0;
         L.blocks[area].forEach(function (x) {
           if (x.m2 != null) sum += x.m2;
-          var vals = [x.ju, x.bu === "" ? null : Number(x.bu), x.jimok, x.zone, x.m2, x.m2 != null ? Math.round(x.m2 * PY) : null, x.jiga === "" ? null : x.jiga, null, null, null, null];
+          var vals = [/^\d+$/.test(x.ju) ? Number(x.ju) : x.ju, x.bu === "" ? null : Number(x.bu), x.jimok, x.zone, x.m2, x.m2 != null ? Math.round(x.m2 * PY) : null, (x.jiga === "" || isNaN(Number(x.jiga))) ? (x.jiga === "" ? null : x.jiga) : Number(x.jiga), null, null, null, null];      // 숫자로 저장(글자로 저장하면 엑셀이 '숫자가 텍스트로 저장됨' 경고를 띄운다). 산103처럼 글자가 섞인 번지만 글자로 둔다
           for (var cc = 1; cc <= 11; cc++) { var c = ws.getCell(row, cc); if (vals[cc - 1] != null) c.value = vals[cc - 1]; c.font = FONT; c.border = BORDER; c.alignment = { horizontal: cc === 4 || cc === 11 ? "left" : (cc >= 5 && cc <= 9 ? "right" : "center"), vertical: "middle", wrapText: cc === 4 || cc === 11 }; }
           ws.getCell(row, 5).numFmt = x.m2 != null && x.m2 % 1 ? "#,##0.0" : "#,##0"; ws.getCell(row, 6).numFmt = "#,##0"; ws.getCell(row, 7).numFmt = "#,##0"; ws.getCell(row, 8).numFmt = "#,##0";
           ws.getCell(row, 9).value = { formula: 'IF(H' + row + '="","",F' + row + '*H' + row + ')' }; ws.getCell(row, 9).numFmt = "#,##0";      // 매매단가[원/평]를 채우면 금액이 자동 계산된다
