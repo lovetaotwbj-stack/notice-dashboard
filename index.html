@@ -538,6 +538,8 @@
        2차: 그 안에서 ‘이격’ 또는 ‘거리’ 가까이에 거리 숫자·단위(미터 등)가 든 조항만 가져온다.
        무엇으로부터의 거리인지(주택, 도로, 자연취락지구 …)는 글에서 읽어 항목 이름으로 삼는다. (정해진 항목에 한정하지 않음) */
     var ANCH = /태양광|발전\s*시설/;
+    /* ‘「건축법 시행령」 별표 1 제25호의 발전시설’ 은 건축물 종류를 가리키는 말이지 설치 기준이 아니다(용도지역별 건축할 수 있는/없는 건축물 별표에 나온다) */
+    function bldgCat(l) { return /별표\s*\d+\s*(?:의\s*\d+\s*)?제\s*\d+\s*호(?:의\s*\d+)?\s*(?:의|,)?[^.;]{0,24}발전\s*시설|제\s*\d+\s*호의\s*발전\s*시설/.test(l) && !/태양/.test(l); }
     var NONSOL = /풍력|풍차|풍황|풍속|블레이드|터빈|정온\s*시설|수력|조력|지열|연료전지|바이오|화력|원자력|열병합/;      // 풍력에만 쓰는 말(정온시설·블레이드 등)이 있어도 풍력 기준으로 본다
     var KNOWN = [
       ["주택·주거밀집지역", /주거\s*밀집\s*지역|주택/g],
@@ -709,7 +711,7 @@
         });
         var okA = [], stk = [];      // (조문 제목에 발전시설 말이 없을 때) 그 줄이나 윗 항목에 태양광·발전시설 말이 있는 줄만 본다 — 다른 건축물 조항에 딸려 온 거리 숫자를 막는다
         raws.forEach(function (raw, i) {
-          var lv = lvOf(raw), has = ANCHX.test(raw);
+          var lv = lvOf(raw), has = ANCHX.test(raw) && !bldgCat(raw);
           if (lv > 0) { while (stk.length && stk[stk.length - 1].lv >= lv) stk.pop(); stk.push({ lv: lv, has: has }); okA[i] = stk.some(function (q) { return q.has; }); }
           else okA[i] = has || (i > 0 && okA[i - 1]);
         });
@@ -774,7 +776,8 @@
       (d.byl || []).forEach(function (b) {
         (b.groups || []).forEach(function (g) {
           if (g.ctx && offTopic(g.ctx)) return;      // 이 항목이 속한 윗 제목이 풍력 등이면 제외
-          if (!b.ref && !(g.lines || []).some(function (l) { return ANCH.test(l) && !offTopic(l); })) return;      // 1차 키워드가 없는(풍력 등만 있는) 항목은 제외. 단, 조례 본문이 태양광 기준으로 지정한 별표(ref)는 그대로 본다
+          if (!b.ref && !(g.lines || []).some(function (l) { return ANCH.test(l) && !offTopic(l) && !bldgCat(l); })) return;      // (건축물 종류만 가리키는 ‘별표 1 제25호의 발전시설’ 줄은 기준 줄로 치지 않는다)
+          if (!b.ref && /건축할\s*수\s*(?:있는|없는)\s*건축물/.test(b.name || "") && !(g.lines || []).some(function (l) { return /태양/.test(l); })) return;      // 용도지역별 건축물 목록 별표는 ‘태양광’이라는 말이 직접 나올 때만 본다      // 1차 키워드가 없는(풍력 등만 있는) 항목은 제외. 단, 조례 본문이 태양광 기준으로 지정한 별표(ref)는 그대로 본다
           feed(g.lines, shortSrc(b.name));
         });
       });
