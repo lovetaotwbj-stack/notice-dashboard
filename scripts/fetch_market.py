@@ -158,7 +158,12 @@ def main():
     except Exception:
         db = {}
     rec = db.setdefault("rec", {})
-    days, empty = rec.setdefault("days", {}), set(rec.get("empty", []))
+    days = rec.setdefault("days", {})
+    if rec.get("emptyV") != 2:      # 예전 방식으로 '휴장'이라고 적어 둔 날짜를 한 번 다시 확인한다
+        rec["empty"] = []
+        rec["emptyV"] = 2
+    empty = set(rec.get("empty", []))
+    notes = []
     today = datetime.now(KST).date()
     known = set(days) | empty
     start = today - timedelta(days=FIRST_DAYS)
@@ -183,8 +188,8 @@ def main():
             continue
         calls += 1
         if code not in ("00", "0", "") and not rows:
-            if code in ("03", "NODATA") or "NO_DATA" in msg.upper() or "데이터" in msg:
-                pass      # 휴장일
+            if code in ("03", "NODATA") or "NO_DATA" in msg.upper() or "NODATA" in msg.upper():
+                pass      # 휴장일(자료 없음)
             else:
                 print(f"  {k} 응답 오류: 코드={code} 메시지={mask(msg)[:120]}", file=sys.stderr)
                 if code in ("20", "21", "22", "30", "31", "32", "33") or "KEY" in msg.upper():
@@ -198,6 +203,7 @@ def main():
                 print("  응답 항목 이름:", ", ".join(rows[0].keys()))
                 print("  첫 줄 값:", json.dumps(rows[0], ensure_ascii=False)[:400])
         else:
+            notes.append(f"{k}:{code or '-'}")
             if (today - datetime.strptime(k, "%Y%m%d").date()).days >= 2:
                 empty.add(k)      # 오늘·어제 값이 아직 안 올라왔을 수 있어 그 이틀은 휴장으로 확정하지 않는다
         time.sleep(0.4)
@@ -214,6 +220,8 @@ def main():
     tmp = OUT.with_suffix(".tmp")
     tmp.write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(OUT)
+    if notes:
+        print("  값이 없었던 날(날짜:응답코드):", ", ".join(notes[-40:]))
     print(f"완료: 호출 {calls}회, 새 거래일 {new}개, 저장된 거래일 {len(rec['days'])}개")
     if fatal:
         sys.exit("오류: 인증키 문제로 중단했습니다. 키 등록과 활용신청 승인 여부를 확인해 주세요.")
