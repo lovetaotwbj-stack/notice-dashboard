@@ -702,7 +702,7 @@
         if (end && end > pos + 8) {
           var orig = cl, e2 = end;
           if (depthOf(orig.slice(0, e2)) > 0) { var cp = orig.indexOf(")", e2); if (cp >= 0 && cp - e2 < 120) e2 = cp + 1; }      // 괄호 안에서 끊기지 않게 닫는 괄호까지
-          cl = orig.slice(0, e2).replace(/[\s,，]+$/, "");      // 한 조항에 기준이 둘 이상이면 이 기준의 부분까지만
+          cl = orig.slice(0, e2).replace(/[\s,，]+$/, "").replace(/[\s,，]*(?:「[^」]*」|[가-힣]{2,12}법)?\s*(?:에\s*(?:의한|의하여|따른|따라)|및|또는)\s*$/, "");      // 다음 대상의 머리말(‘관광진흥법에 의한’)이 앞 줄 끝에 딸려 오지 않게      // 한 조항에 기준이 둘 이상이면 이 기준의 부분까지만
         }
         var from = 0;
         if (tight) from = pos;      // 기준이 둘 이상인 조항은 이 기준이 시작되는 곳부터
