@@ -765,7 +765,18 @@
         if (t.length > 560) { var q = t.lastIndexOf(" ", 560); t = t.slice(0, q > 400 ? q : 560) + "…"; }
         return t;
       }
+      var defs = [];      // 별표의 ‘용어의 정의’(예: “도로”란 …, 이격거리 산정기준은 …)에서 거리와 관련된 풀이 — 이미 요약에 나온 항목(도로 등) 밑에만 붙인다
+      function collectDefs(raw, src) {
+        var re = /(?:^|[\s.;)])(?:[가-하]\.\s*)?[“"‘']([^”"’']{1,14})[”"’']\s*(?:이?란|란)\s/g, m, starts = [];
+        while ((m = re.exec(raw))) starts.push({ at: m.index + m[0].indexOf(m[1]) - 1, term: m[1] });
+        starts.forEach(function (st, i) {
+          var end = i + 1 < starts.length ? starts[i + 1].at : raw.length, t = raw.slice(st.at, end).replace(/\s+[가-하]\.\s*$/, "").replace(/\s*※[\s\S]*$/, "").replace(/\s+/g, " ").trim();
+          if (t.length < 12 || t.length > 420 || !/이격|거리|산정/.test(t) || offTopic(t)) return;
+          for (var ki = 0; ki < KNOWN.length; ki++) { KNOWN[ki][1].lastIndex = 0; if (KNOWN[ki][1].test(st.term)) { defs.push({ cat: KNOWN[ki][0], ci: ki, text: t, src: src }); return; } }
+        });
+      }
       function feed(lines, src, gate) {
+        (lines || []).forEach(function (raw) { collectDefs(raw, src); });
         var raws = [], skip = [], wl = -1;      // wl: 제외 중인 제목의 번호 깊이(-1이면 제외 중 아님)
         (lines || []).forEach(function (raw) {      // 한 줄에 ①②③ 항이 붙어 있으면 항마다 나눈다. 풍력 등 다른 발전 방식의 항은 통째로 뺀다
           var ps = raw.split(/(?=[②-⑳㉑-㉟])/);
@@ -873,6 +884,12 @@
           feed(g.lines, shortSrc(b.name));
         });
       });
+      defs.forEach(function (df) {
+        if (!rows.some(function (r) { return r.cat === df.cat && !r.def; })) return;      // 그 항목의 기준 줄이 없으면 풀이만 따로 보여 주지 않는다
+        if (rows.some(function (r) { return r.def && r.cat === df.cat && r.text.slice(0, 20) === df.text.slice(0, 20); })) return;
+        if (rows.some(function (r) { return r.cat === df.cat && (r.text || "").indexOf(df.text.slice(0, 25)) >= 0; })) return;
+        rows.push({ cat: df.cat, ci: df.ci, cl: df.text, text: df.text, vals: [], src: df.src, adj: false, def: true, basis: [] });
+      });
       var OTHERFAC = /^\s*(?:폐차장|도축\s*(?:시설|장)|자원\s*순환|고물상|골재|채석|납골|묘지|장사\s*시설|축사|양돈|양계)/;
       for (var oi = rows.length - 1; oi >= 0; oi--) {
         var ot = rows[oi].text || "";
@@ -882,11 +899,18 @@
       for (var di = rows.length - 1; di >= 0; di--) if (/<\s*삭제[^>]*>\s*\.?\s*$/.test(rows[di].text || "")) rows.splice(di, 1);      // ‘<삭제 2026.11.12.>’ 로 끝나는 줄은 이미 폐지된 조항이므로 보여 주지 않는다
       rows.forEach(function (r) {      // 거리를 무엇에서 재는지(기준점) 꼬리표 — 문장에 분명히 나온 것만 붙인다
         var t = r.text || "", b = [];
+        if (r.def) { r.basis = []; return; }
         if (r.cat === "발전시설 설치기준") { r.basis = b; return; }      // 설치기준 줄에는 기준점 꼬리표를 붙이지 않는다
         if (/(?:부지|대지|토지|사업\s*부지)\s*경계(?:선)?|경계선|구역\s*경계/.test(t)) b.push("부지 경계 기준");
         if (!b.length && /외벽/.test(t)) b.push("외벽 기준");
         if (!b.length && /(?:발전\s*시설|발전\s*설비|태양광\s*발전\s*(?:시설|설비)?|태양광|시설)(?:\s*(?:의|으로|로))?\s*(?:[가-힣]{1,6}\s*)?(?:으로|로)?\s*부터/.test(t.replace(/(?:부지|대지|토지)\s*경계(?:선)?/g, ""))) b.push("시설 기준");
         r.basis = b;
+      });
+      rows.forEach(function (r) {      // ‘“주거밀집지역”이란 … 반경 250미터 안에 10호 이상…’ 같은 용어 풀이는 설치기준이 아니라 그 용어의 항목(주택 등) 밑에 붙인다
+        if (r.cat !== "발전시설 설치기준") return;
+        var dm = /^\s*[“"‘'「]?([^”"’'」]{1,14})[”"’'」]?\s*(?:이란|란)\s*[,，]?\s/.exec(r.text || "");
+        if (!dm) return;
+        for (var ki = 0; ki < KNOWN.length; ki++) { KNOWN[ki][1].lastIndex = 0; if (KNOWN[ki][1].test(dm[1])) { r.cat = KNOWN[ki][0]; r.ci = ki; r.def = true; r.basis = []; return; } }
       });
       var excs = [], exIx = {};      // 예외 조항은 항목마다 붙이지 않고 맨 아래에 한 번씩만 모아 보여 준다. 어느 기준의 예외인지 앞에 밝힌다
       rows.forEach(function (r) {
@@ -905,7 +929,7 @@
       var shown = {}, vbox = {}, srcs = [];
       rows.forEach(function (r) {
         shown[r.cat] = (shown[r.cat] || 0) + 1;
-        if (shown[r.cat] > (r.cat === "발전시설 설치기준" ? 1 : 3)) return;      // 설치기준은 대표 1건만
+        if (!r.def && shown[r.cat] > (r.cat === "발전시설 설치기준" ? 1 : 3)) return;      // 설치기준은 대표 1건만(용어 풀이 줄은 개수에 넣지 않는다)
         var it = el("div", "it");
         it.appendChild(el("span", "tx", r.text));
         (r.basis || []).forEach(function (b) { it.appendChild(document.createTextNode(" ")); it.appendChild(el("span", "bs", b)); });
