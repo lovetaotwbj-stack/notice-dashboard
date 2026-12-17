@@ -17,6 +17,7 @@ function flags(r) {
   if (/[)）]\s*\d{1,2}\.\s*$|[가-힣]\d{1,2}\.\s*$/.test(t)) f.push("끝에번호붙음");
   if ((t.match(/\(/g) || []).length !== (t.match(/\)/g) || []).length) f.push("괄호불균형");
   if (/^[^가-힣A-Za-z0-9…(“"‘\u2018「]/.test(t)) f.push("문장시작이상");
+  if (/<\s*삭제[^>]*>\s*\.?\s*$/.test(t)) f.push("삭제조항표시됨!");
   if (/(?:부지|대지|토지|사업\s*부지)\s*경계|경계선/.test(r.cl || "") && !/경계/.test(t)) f.push("경계표현빠짐!");      // ‘부지 경계로부터’ 같은 기준점 표현이 요약에서 빠졌는지
   if (!/태양|발전|재생\s*에너지|공작물/.test(r.cl || "")) f.push("태양광말없음");      // 그 조항 문장에 태양광·발전 말이 전혀 없는 줄(관계없는 조항에서 딸려 온 것일 수 있음)
   if (t.length > 230) f.push("너무김");
@@ -35,7 +36,7 @@ function excFlags(x, rows) {
   if (!/[가-힣]/.test(x.t.slice(0, 10)) || x.t.length < 12) f.push("예외문장짧음(대상불명?)");
   return f;
 }
-const IMPORTANT = ["설치기준인데대상어있음!", "항목이름이문장조각!", "경계표현빠짐!", "풍력등혼입?", "예외누락?"];      // 새로 생기면 알림(실행 실패 표시)을 보낼 심각한 종류
+const IMPORTANT = ["삭제조항표시됨!", "설치기준인데대상어있음!", "항목이름이문장조각!", "경계표현빠짐!", "풍력등혼입?", "예외누락?"];      // 새로 생기면 알림(실행 실패 표시)을 보낼 심각한 종류
 const sigs = [];      // "조례번호|항목|점검종류" — 지난번 점검과 비교해 ‘새로 생긴 의심’을 찾는 데 쓴다
 let total = 0, empty = 0, flagged = 0, out = [], bad = [], cnt = {}, excTotal = 0, picTotal = 0;
 function count(tag) { const k = tag.replace(/\d+/g, "N"); cnt[k] = (cnt[k] || 0) + 1; }
@@ -53,7 +54,7 @@ fs.readdirSync(path.join(root, "solar")).filter(f => f.endsWith(".json")).sort()
     lines.push("   " + (g.length ? "[점검:" + g.join(",") + "] " : "") + (x.cats.length === 1 ? "예외(" + x.cats[0] + " 뒤에 붙음)" : "예외조항(맨 아래 · " + x.cats.join("·") + ")") + " | " + x.t.replace(/\n/g, " / ").slice(0, 300));
   });
   const sg0 = sigs.length;
-  if (!exs.length && rows.length && (srcText.match(/제\s*\d+\s*항(?:\s*(?:및|,)\s*제\s*\d+\s*항)?(?:제\s*\d+\s*호)?에도\s*불구[^]{0,300}/g) || []).some(m => /\d\s*(?:미터|m)/.test(m.split(/[다것]\.(?:\s|$)/)[0]))) { fl.push("예외누락?"); count("예외누락?"); sigs.push(id + "|예외|예외누락?"); lines.push("   [점검:예외누락?] 원문에 ‘제N항에도 불구하고’가 있는데 요약에는 예외가 없습니다"); }
+  if (!exs.length && rows.length && (srcText.match(/제\s*\d+\s*항(?:\s*(?:및|,)\s*제\s*\d+\s*항)?(?:제\s*\d+\s*호)?에도\s*불구[^]{0,300}/g) || []).some(m => /\d\s*(?:미터|m)/.test(m.split(/[다것]\./)[0]))) { fl.push("예외누락?"); count("예외누락?"); sigs.push(id + "|예외|예외누락?"); lines.push("   [점검:예외누락?] 원문에 ‘제N항에도 불구하고’가 있는데 요약에는 예외가 없습니다"); }
   const pics = (d.byl || []).reduce((n, x) => n + ((x.pics || []).length), 0); if (pics) { picTotal++; lines.push("   (도식 그림 " + pics + "장 포함)"); }
   const st = "분석 v" + d.v + (d.unread && d.unread.length ? ", 못읽은 별표 " + d.unread.length : "") + ", 별표 " + (d.bylTotal || 0) + "건" + (d.refMiss ? ", 본문지정별표 대기" : "");
   if (!rows.length) { empty++; if (hasSrc) fl.push("원문은 있으나 요약 0줄"); }
